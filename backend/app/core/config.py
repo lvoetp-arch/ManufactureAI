@@ -1,15 +1,36 @@
 ﻿from pydantic_settings import BaseSettings
 from typing import List
 
+
 class Settings(BaseSettings):
     APP_NAME: str = "ManufactureAI"
     APP_ENV: str = "development"
     DEBUG: bool = True
     SECRET_KEY: str = "change-me-in-production"
-    DATABASE_URL: str = ""
-    ALLOWED_ORIGINS: List[str] = ["http://localhost:3000"]
+
+    # Supabase
+    SUPABASE_URL: str = ""
+    SUPABASE_KEY: str = ""
+
+    # Gemini
+    GEMINI_API_KEY: str = ""
+
+    # Server
+    HOST: str = "0.0.0.0"
+    PORT: int = 8000
+    ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:5173"
+
+    # JWT
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
+    ALGORITHM: str = "HS256"
+
+    @property
+    def allowed_origins_list(self) -> List[str]:
+        return [o.strip() for o in self.ALLOWED_ORIGINS.split(",")]
 
     class Config:
         env_file = ".env"
+        env_file_encoding = "utf-8"
+
 
 settings = Settings()
