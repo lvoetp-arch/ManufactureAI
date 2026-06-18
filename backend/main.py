@@ -3,11 +3,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 load_dotenv()  # 本地開發讀 .env；Railway 直接用環境變數，load_dotenv 無副作用
 from app.core.config import settings
-from app.routers import auth, rfq, options, quote, customers, factories, products, orders
+from app.routers import auth, rfq, options, quote, customers, factories, products, orders, purchases, quote_pdf
 from app.services.gemini import init_gemini
 init_gemini()
 
-app = FastAPI(title="ManufactureAI API", version="0.5.0")
+app = FastAPI(title="ManufactureAI API", version="0.6.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -25,11 +25,13 @@ app.include_router(customers.router)
 app.include_router(factories.router)
 app.include_router(products.router)
 app.include_router(orders.router)
+app.include_router(purchases.router)
+app.include_router(quote_pdf.router)
 
 
 @app.get("/", tags=["Health"])
 async def root():
-    return {"message": "ManufactureAI API is running", "version": "0.5.0", "status": "ok"}
+    return {"message": "ManufactureAI API is running", "version": "0.6.0", "status": "ok"}
 
 
 @app.get("/health", tags=["Health"])
