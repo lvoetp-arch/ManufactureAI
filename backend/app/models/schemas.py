@@ -154,6 +154,40 @@ class SalesOrderResponse(BaseModel):
     items: Optional[List[SalesOrderItemResponse]] = None
     created_at: Optional[datetime] = None
 
+# ── Purchase Order ────────────────────────────────────────────────────────────
+
+class PurchaseOrderItemCreate(BaseModel):
+    product_id: str
+    qty: int
+    unit_price: float
+
+class PurchaseOrderItemResponse(BaseModel):
+    id: str
+    po_id: str
+    product_id: str
+    qty: int
+    unit_price: float
+    product_name: Optional[str] = None  # join 用
+
+class PurchaseOrderCreate(BaseModel):
+    factory_id: Optional[str] = None
+    notes: Optional[str] = None
+    items: List[PurchaseOrderItemCreate] = []
+
+class PurchaseOrderStatusUpdate(BaseModel):
+    status: str  # 草稿/已送出/已收貨
+
+class PurchaseOrderResponse(BaseModel):
+    id: str
+    user_id: str
+    factory_id: Optional[str] = None
+    factory_name: Optional[str] = None  # join 用
+    status: str = "草稿"
+    total_amount: float = 0
+    notes: Optional[str] = None
+    items: Optional[List[PurchaseOrderItemResponse]] = None
+    created_at: Optional[datetime] = None
+
 # ── Generic ───────────────────────────────────────────────────────────────────
 
 class MessageResponse(BaseModel):

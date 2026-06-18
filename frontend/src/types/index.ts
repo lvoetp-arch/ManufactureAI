@@ -216,6 +216,43 @@ export interface SalesOrderCreate {
   items: SalesOrderItemCreate[]
 }
 
+// ─── Purchase Order ───────────────────────────────────────────────────────────
+
+export type PurchaseStatus = '草稿' | '已送出' | '已收貨'
+
+export interface PurchaseOrderItem {
+  id: string
+  po_id: string
+  product_id: string
+  qty: number
+  unit_price: number
+  product_name?: string
+}
+
+export interface PurchaseOrderItemCreate {
+  product_id: string
+  qty: number
+  unit_price: number
+}
+
+export interface PurchaseOrder {
+  id: string
+  user_id: string
+  factory_id?: string
+  factory_name?: string
+  status: PurchaseStatus
+  total_amount: number
+  notes?: string
+  items?: PurchaseOrderItem[]
+  created_at: string
+}
+
+export interface PurchaseOrderCreate {
+  factory_id?: string
+  notes?: string
+  items: PurchaseOrderItemCreate[]
+}
+
 // ─── API Error ───────────────────────────────────────────────────────────────
 
 export interface APIError {
