@@ -7,6 +7,10 @@ import type {
   OptionsResponse,
   RFQItem,
   APIError,
+  Customer,
+  CustomerCreate,
+  Factory,
+  FactoryCreate,
 } from '@/types'
 
 // ─── Config ──────────────────────────────────────────────────────────────────
@@ -82,10 +86,6 @@ async function apiFetch<T>(
 // ─── Auth endpoints ───────────────────────────────────────────────────────────
 
 export const authAPI = {
-  /**
-   * POST /auth/register
-   * Create a new user account.
-   */
   async register(data: RegisterRequest): Promise<AuthResponse> {
     const response = await apiFetch<AuthResponse>('/auth/register', {
       method: 'POST',
@@ -96,10 +96,6 @@ export const authAPI = {
     return response
   },
 
-  /**
-   * POST /auth/login
-   * Authenticate and receive a JWT token.
-   */
   async login(data: LoginRequest): Promise<AuthResponse> {
     const response = await apiFetch<AuthResponse>('/auth/login', {
       method: 'POST',
@@ -110,17 +106,10 @@ export const authAPI = {
     return response
   },
 
-  /**
-   * POST /auth/logout  (client-side only — clear token)
-   */
   logout(): void {
     TokenStorage.clear()
   },
 
-  /**
-   * GET /auth/me
-   * Verify token and fetch current user profile.
-   */
   async me(): Promise<AuthResponse['user']> {
     return apiFetch<AuthResponse['user']>('/auth/me', {}, true)
   },
@@ -184,5 +173,72 @@ export const rfqAPI = {
     } catch {
       return null
     }
+  },
+}
+
+// ─── Customer endpoints ───────────────────────────────────────────────────────
+
+export const customerAPI = {
+  async list(): Promise<Customer[]> {
+    return apiFetch<Customer[]>('/api/customers', {}, true)
+  },
+
+  async create(data: CustomerCreate): Promise<Customer> {
+    return apiFetch<Customer>('/api/customers', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }, true)
+  },
+
+  async get(id: string): Promise<Customer> {
+    return apiFetch<Customer>(`/api/customers/${id}`, {}, true)
+  },
+
+  async getRFQs(id: string): Promise<RFQItem[]> {
+    return apiFetch<RFQItem[]>(`/api/customers/${id}/rfqs`, {}, true)
+  },
+
+  async delete(id: string): Promise<void> {
+    const token = TokenStorage.get()
+    if (!token) throw new Error('UNAUTHENTICATED')
+    await fetch(`${BASE_URL}/api/customers/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  },
+}
+
+// ─── Factory endpoints ────────────────────────────────────────────────────────
+
+export const factoryAPI = {
+  async list(): Promise<Factory[]> {
+    return apiFetch<Factory[]>('/api/factories', {}, true)
+  },
+
+  async create(data: FactoryCreate): Promise<Factory> {
+    return apiFetch<Factory>('/api/factories', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }, true)
+  },
+
+  async get(id: string): Promise<Factory> {
+    return apiFetch<Factory>(`/api/factories/${id}`, {}, true)
+  },
+
+  async update(id: string, data: FactoryCreate): Promise<Factory> {
+    return apiFetch<Factory>(`/api/factories/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }, true)
+  },
+
+  async delete(id: string): Promise<void> {
+    const token = TokenStorage.get()
+    if (!token) throw new Error('UNAUTHENTICATED')
+    await fetch(`${BASE_URL}/api/factories/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    })
   },
 }

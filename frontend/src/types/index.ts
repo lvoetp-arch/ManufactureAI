@@ -113,6 +113,44 @@ export interface RFQItem {
   created_at: string
 }
 
+// ─── Customer ────────────────────────────────────────────────────────────────
+
+export interface Customer {
+  id: string
+  user_id: string
+  name: string
+  country?: string
+  contact_email?: string
+  phone?: string
+  created_at: string
+}
+
+export interface CustomerCreate {
+  name: string
+  country?: string
+  contact_email?: string
+  phone?: string
+}
+
+// ─── Factory ─────────────────────────────────────────────────────────────────
+
+export interface Factory {
+  id: string
+  user_id: string
+  name: string
+  process_types?: string[]
+  rating?: number
+  contact?: string
+  created_at: string
+}
+
+export interface FactoryCreate {
+  name: string
+  process_types?: string[]
+  rating?: number
+  contact?: string
+}
+
 // ─── API Error ───────────────────────────────────────────────────────────────
 
 export interface APIError {

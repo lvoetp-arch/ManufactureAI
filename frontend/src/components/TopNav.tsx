@@ -21,6 +21,8 @@ export default function TopNav({ user }: NavProps) {
   const links = [
     { href: '/dashboard', label: '主控台' },
     { href: '/quote', label: 'AI 報價' },
+    { href: '/customers', label: '客戶管理' },
+    { href: '/factories', label: '工廠資料庫' },
   ]
 
   return (
@@ -38,7 +40,7 @@ export default function TopNav({ user }: NavProps) {
               key={href}
               href={href}
               className={`px-3 py-1.5 text-sm rounded-lg font-medium transition-colors ${
-                pathname === href
+                pathname === href || pathname.startsWith(href + '/')
                   ? 'bg-steel-700 text-white'
                   : 'text-steel-300 hover:text-white hover:bg-steel-800'
               }`}
