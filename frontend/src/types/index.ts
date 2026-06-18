@@ -259,3 +259,58 @@ export interface APIError {
   detail: string
   status?: number
 }
+
+// ─── Finance (帳款管理) ───────────────────────────────────────────────────────────────────
+
+export type ReceivableStatus = '未收' | '已收' | '逾期'
+export type PayableStatus = '未付' | '已付' | '逾期'
+
+export interface Receivable {
+  id: string
+  user_id: string
+  order_id?: string
+  customer_name?: string
+  amount: number
+  due_date?: string
+  status: ReceivableStatus
+  notes?: string
+  created_at: string
+}
+
+export interface ReceivableCreate {
+  order_id?: string
+  amount: number
+  due_date?: string
+  notes?: string
+}
+
+export interface Payable {
+  id: string
+  user_id: string
+  purchase_id?: string
+  factory_name?: string
+  amount: number
+  due_date?: string
+  status: PayableStatus
+  notes?: string
+  created_at: string
+}
+
+export interface PayableCreate {
+  purchase_id?: string
+  amount: number
+  due_date?: string
+  notes?: string
+}
+
+export interface FinanceSummary {
+  receivable_total: number
+  payable_total: number
+  net_cashflow: number
+  next30_income: number
+  next30_expense: number
+  overdue_receivable_count: number
+  overdue_payable_count: number
+  overdue_receivable_amount: number
+  overdue_payable_amount: number
+}

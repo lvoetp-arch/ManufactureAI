@@ -188,6 +188,63 @@ class PurchaseOrderResponse(BaseModel):
     items: Optional[List[PurchaseOrderItemResponse]] = None
     created_at: Optional[datetime] = None
 
+# ── Receivable (應收帳款) ────────────────────────────────────────────────────
+
+class ReceivableCreate(BaseModel):
+    order_id: Optional[str] = None
+    amount: float
+    due_date: Optional[str] = None   # ISO date string YYYY-MM-DD
+    notes: Optional[str] = None
+
+class ReceivableStatusUpdate(BaseModel):
+    status: str  # 未收 / 已收 / 逾期
+
+class ReceivableResponse(BaseModel):
+    id: str
+    user_id: str
+    order_id: Optional[str] = None
+    customer_name: Optional[str] = None  # join 用
+    amount: float
+    due_date: Optional[str] = None
+    status: str = "未收"
+    notes: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+# ── Payable (應付帳款) ────────────────────────────────────────────────────────
+
+class PayableCreate(BaseModel):
+    purchase_id: Optional[str] = None
+    amount: float
+    due_date: Optional[str] = None   # ISO date string YYYY-MM-DD
+    notes: Optional[str] = None
+
+class PayableStatusUpdate(BaseModel):
+    status: str  # 未付 / 已付 / 逾期
+
+class PayableResponse(BaseModel):
+    id: str
+    user_id: str
+    purchase_id: Optional[str] = None
+    factory_name: Optional[str] = None  # join 用
+    amount: float
+    due_date: Optional[str] = None
+    status: str = "未付"
+    notes: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+# ── Finance Summary (現金流摘要) ──────────────────────────────────────────────
+
+class FinanceSummaryResponse(BaseModel):
+    receivable_total: float       # 未收總額
+    payable_total: float          # 未付總額
+    net_cashflow: float           # 未收 - 未付
+    next30_income: float          # 未來30天預計收入
+    next30_expense: float         # 未來30天預計支出
+    overdue_receivable_count: int # 逾期應收筆數
+    overdue_payable_count: int    # 逾期應付筆數
+    overdue_receivable_amount: float
+    overdue_payable_amount: float
+
 # ── Generic ───────────────────────────────────────────────────────────────────
 
 class MessageResponse(BaseModel):

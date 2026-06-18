@@ -24,6 +24,7 @@ export default function TopNav({ user }: NavProps) {
     { href: '/products',   label: '品項主檔' },
     { href: '/orders',     label: '銷售訂單' },
     { href: '/purchases',  label: '採購單' },
+    { href: '/finance',    label: '財務' },
     { href: '/customers',  label: '客戶管理' },
     { href: '/factories',  label: '工廠資料庫' },
   ]
