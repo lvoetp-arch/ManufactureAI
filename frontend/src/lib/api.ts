@@ -18,6 +18,11 @@ import type {
   SalesOrderCreate,
   PurchaseOrder,
   PurchaseOrderCreate,
+  Receivable,
+  ReceivableCreate,
+  Payable,
+  PayableCreate,
+  FinanceSummary,
 } from '@/types'
 
 // ─── Config ──────────────────────────────────────────────────────────────────
@@ -342,5 +347,46 @@ export const purchaseAPI = {
     a.download = `PO-${id.slice(0, 8).toUpperCase()}.pdf`
     a.click()
     URL.revokeObjectURL(url)
+  },
+}
+
+// ─── Finance endpoints ───────────────────────────────────────────────────────────────────
+
+export const financeAPI = {
+  // 應收帳款
+  async listReceivables(): Promise<Receivable[]> {
+    return apiFetch<Receivable[]>('/api/finance/receivables', {}, true)
+  },
+  async createReceivable(data: ReceivableCreate): Promise<Receivable> {
+    return apiFetch<Receivable>('/api/finance/receivables', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }, true)
+  },
+  async updateReceivableStatus(id: string, status: string): Promise<Receivable> {
+    return apiFetch<Receivable>(`/api/finance/receivables/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }, true)
+  },
+  // 應付帳款
+  async listPayables(): Promise<Payable[]> {
+    return apiFetch<Payable[]>('/api/finance/payables', {}, true)
+  },
+  async createPayable(data: PayableCreate): Promise<Payable> {
+    return apiFetch<Payable>('/api/finance/payables', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }, true)
+  },
+  async updatePayableStatus(id: string, status: string): Promise<Payable> {
+    return apiFetch<Payable>(`/api/finance/payables/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }, true)
+  },
+  // 現金流摘要
+  async getSummary(): Promise<FinanceSummary> {
+    return apiFetch<FinanceSummary>('/api/finance/summary', {}, true)
   },
 }
