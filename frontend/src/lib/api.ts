@@ -11,6 +11,11 @@ import type {
   CustomerCreate,
   Factory,
   FactoryCreate,
+  Product,
+  ProductCreate,
+  ProductUpdate,
+  SalesOrder,
+  SalesOrderCreate,
 } from '@/types'
 
 // ─── Config ──────────────────────────────────────────────────────────────────
@@ -59,16 +64,11 @@ async function apiFetch<T>(
 
   if (authenticated) {
     const token = TokenStorage.get()
-    if (!token) {
-      throw new Error('UNAUTHENTICATED')
-    }
+    if (!token) throw new Error('UNAUTHENTICATED')
     headers['Authorization'] = `Bearer ${token}`
   }
 
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...options,
-    headers,
-  })
+  const res = await fetch(`${BASE_URL}${path}`, { ...options, headers })
 
   if (!res.ok) {
     let error: APIError
@@ -182,22 +182,18 @@ export const customerAPI = {
   async list(): Promise<Customer[]> {
     return apiFetch<Customer[]>('/api/customers', {}, true)
   },
-
   async create(data: CustomerCreate): Promise<Customer> {
     return apiFetch<Customer>('/api/customers', {
       method: 'POST',
       body: JSON.stringify(data),
     }, true)
   },
-
   async get(id: string): Promise<Customer> {
     return apiFetch<Customer>(`/api/customers/${id}`, {}, true)
   },
-
   async getRFQs(id: string): Promise<RFQItem[]> {
     return apiFetch<RFQItem[]>(`/api/customers/${id}/rfqs`, {}, true)
   },
-
   async delete(id: string): Promise<void> {
     const token = TokenStorage.get()
     if (!token) throw new Error('UNAUTHENTICATED')
@@ -214,25 +210,21 @@ export const factoryAPI = {
   async list(): Promise<Factory[]> {
     return apiFetch<Factory[]>('/api/factories', {}, true)
   },
-
   async create(data: FactoryCreate): Promise<Factory> {
     return apiFetch<Factory>('/api/factories', {
       method: 'POST',
       body: JSON.stringify(data),
     }, true)
   },
-
   async get(id: string): Promise<Factory> {
     return apiFetch<Factory>(`/api/factories/${id}`, {}, true)
   },
-
   async update(id: string, data: FactoryCreate): Promise<Factory> {
     return apiFetch<Factory>(`/api/factories/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     }, true)
   },
-
   async delete(id: string): Promise<void> {
     const token = TokenStorage.get()
     if (!token) throw new Error('UNAUTHENTICATED')
@@ -240,5 +232,59 @@ export const factoryAPI = {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
     })
+  },
+}
+
+// ─── Product endpoints ────────────────────────────────────────────────────────
+
+export const productAPI = {
+  async list(): Promise<Product[]> {
+    return apiFetch<Product[]>('/api/products', {}, true)
+  },
+  async create(data: ProductCreate): Promise<Product> {
+    return apiFetch<Product>('/api/products', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }, true)
+  },
+  async get(id: string): Promise<Product> {
+    return apiFetch<Product>(`/api/products/${id}`, {}, true)
+  },
+  async update(id: string, data: ProductUpdate): Promise<Product> {
+    return apiFetch<Product>(`/api/products/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }, true)
+  },
+  async delete(id: string): Promise<void> {
+    const token = TokenStorage.get()
+    if (!token) throw new Error('UNAUTHENTICATED')
+    await fetch(`${BASE_URL}/api/products/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  },
+}
+
+// ─── Order endpoints ──────────────────────────────────────────────────────────
+
+export const orderAPI = {
+  async list(): Promise<SalesOrder[]> {
+    return apiFetch<SalesOrder[]>('/api/orders', {}, true)
+  },
+  async create(data: SalesOrderCreate): Promise<SalesOrder> {
+    return apiFetch<SalesOrder>('/api/orders', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }, true)
+  },
+  async get(id: string): Promise<SalesOrder> {
+    return apiFetch<SalesOrder>(`/api/orders/${id}`, {}, true)
+  },
+  async updateStatus(id: string, status: string): Promise<SalesOrder> {
+    return apiFetch<SalesOrder>(`/api/orders/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }, true)
   },
 }

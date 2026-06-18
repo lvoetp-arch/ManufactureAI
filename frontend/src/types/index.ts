@@ -89,7 +89,6 @@ export interface FinishOption {
   min_charge: number
 }
 
-// 保留舊 Option 型別相容性
 export interface Option {
   id: string
   name: string
@@ -149,6 +148,72 @@ export interface FactoryCreate {
   process_types?: string[]
   rating?: number
   contact?: string
+}
+
+// ─── Product ─────────────────────────────────────────────────────────────────
+
+export interface Product {
+  id: string
+  user_id: string
+  name: string
+  material?: string
+  unit?: string
+  price?: number
+  stock_qty: number
+  created_at: string
+}
+
+export interface ProductCreate {
+  name: string
+  material?: string
+  unit?: string
+  price?: number
+  stock_qty?: number
+}
+
+export interface ProductUpdate {
+  name?: string
+  material?: string
+  unit?: string
+  price?: number
+  stock_qty?: number
+}
+
+// ─── Sales Order ─────────────────────────────────────────────────────────────
+
+export type OrderStatus = '草稿' | '確認' | '出貨' | '完成'
+
+export interface SalesOrderItem {
+  id: string
+  order_id: string
+  product_id: string
+  qty: number
+  unit_price: number
+  product_name?: string
+}
+
+export interface SalesOrderItemCreate {
+  product_id: string
+  qty: number
+  unit_price: number
+}
+
+export interface SalesOrder {
+  id: string
+  user_id: string
+  customer_id?: string
+  customer_name?: string
+  status: OrderStatus
+  total_amount: number
+  notes?: string
+  items?: SalesOrderItem[]
+  created_at: string
+}
+
+export interface SalesOrderCreate {
+  customer_id?: string
+  notes?: string
+  items: SalesOrderItemCreate[]
 }
 
 // ─── API Error ───────────────────────────────────────────────────────────────

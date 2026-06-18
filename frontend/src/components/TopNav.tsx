@@ -19,27 +19,29 @@ export default function TopNav({ user }: NavProps) {
   }
 
   const links = [
-    { href: '/dashboard', label: '主控台' },
-    { href: '/quote', label: 'AI 報價' },
-    { href: '/customers', label: '客戶管理' },
-    { href: '/factories', label: '工廠資料庫' },
+    { href: '/dashboard',  label: '主控台' },
+    { href: '/quote',      label: 'AI 報價' },
+    { href: '/products',   label: '品項主檔' },
+    { href: '/orders',     label: '銷售訂單' },
+    { href: '/customers',  label: '客戶管理' },
+    { href: '/factories',  label: '工廠資料庫' },
   ]
 
   return (
     <header className="sticky top-0 z-50 bg-steel-900 border-b border-steel-700">
-      <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
+      <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between">
         {/* Brand */}
-        <Link href="/dashboard" className="flex items-center gap-2 text-white font-bold tracking-tight">
+        <Link href="/dashboard" className="flex items-center gap-2 text-white font-bold tracking-tight shrink-0">
           Manufacture<span className="text-amber-400">AI</span>
         </Link>
 
         {/* Nav links */}
-        <nav className="hidden sm:flex items-center gap-1">
+        <nav className="hidden md:flex items-center gap-1 overflow-x-auto">
           {links.map(({ href, label }) => (
             <Link
               key={href}
               href={href}
-              className={`px-3 py-1.5 text-sm rounded-lg font-medium transition-colors ${
+              className={`px-3 py-1.5 text-sm rounded-lg font-medium transition-colors whitespace-nowrap ${
                 pathname === href || pathname.startsWith(href + '/')
                   ? 'bg-steel-700 text-white'
                   : 'text-steel-300 hover:text-white hover:bg-steel-800'
@@ -51,9 +53,9 @@ export default function TopNav({ user }: NavProps) {
         </nav>
 
         {/* User + logout */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 shrink-0">
           {user && (
-            <span className="text-steel-400 text-xs hidden sm:block">
+            <span className="text-steel-400 text-xs hidden lg:block">
               {user.full_name}
             </span>
           )}

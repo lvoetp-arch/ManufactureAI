@@ -94,6 +94,66 @@ class QuoteResponse(QuoteCreate):
     user_id: str
     created_at: Optional[datetime] = None
 
+# ── Product ───────────────────────────────────────────────────────────────────
+
+class ProductCreate(BaseModel):
+    name: str
+    material: Optional[str] = None
+    unit: Optional[str] = "件"
+    price: Optional[float] = None
+    stock_qty: Optional[int] = 0
+
+class ProductUpdate(BaseModel):
+    name: Optional[str] = None
+    material: Optional[str] = None
+    unit: Optional[str] = None
+    price: Optional[float] = None
+    stock_qty: Optional[int] = None
+
+class ProductResponse(BaseModel):
+    id: str
+    user_id: str
+    name: str
+    material: Optional[str] = None
+    unit: Optional[str] = "件"
+    price: Optional[float] = None
+    stock_qty: int = 0
+    created_at: Optional[datetime] = None
+
+# ── Sales Order ───────────────────────────────────────────────────────────────
+
+class SalesOrderItemCreate(BaseModel):
+    product_id: str
+    qty: int
+    unit_price: float
+
+class SalesOrderItemResponse(BaseModel):
+    id: str
+    order_id: str
+    product_id: str
+    qty: int
+    unit_price: float
+    product_name: Optional[str] = None  # join 用
+
+class SalesOrderCreate(BaseModel):
+    customer_id: Optional[str] = None
+    notes: Optional[str] = None
+    items: List[SalesOrderItemCreate] = []
+
+class SalesOrderStatusUpdate(BaseModel):
+    status: str  # 草稿/確認/出貨/完成
+
+class SalesOrderResponse(BaseModel):
+    id: str
+    user_id: str
+    customer_id: Optional[str] = None
+    customer_name: Optional[str] = None  # join 用
+    status: str = "草稿"
+    total_amount: float = 0
+    notes: Optional[str] = None
+    items: Optional[List[SalesOrderItemResponse]] = None
+    created_at: Optional[datetime] = None
+
 # ── Generic ───────────────────────────────────────────────────────────────────
 
 class MessageResponse(BaseModel):
