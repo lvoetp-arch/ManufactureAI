@@ -16,6 +16,8 @@ import type {
   ProductUpdate,
   SalesOrder,
   SalesOrderCreate,
+  PurchaseOrder,
+  PurchaseOrderCreate,
 } from '@/types'
 
 // ─── Config ──────────────────────────────────────────────────────────────────
@@ -159,6 +161,22 @@ export const quoteAPI = {
     }
     return res.json()
   },
+
+  async downloadPDF(quoteId: string): Promise<void> {
+    const token = TokenStorage.get()
+    if (!token) throw new Error('UNAUTHENTICATED')
+    const res = await fetch(`${BASE_URL}/api/quotes/${quoteId}/pdf`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (!res.ok) throw new Error('下載失敗')
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `Quote-${quoteId.slice(0, 8).toUpperCase()}.pdf`
+    a.click()
+    URL.revokeObjectURL(url)
+  },
 }
 
 // ─── RFQ endpoints ────────────────────────────────────────────────────────────
@@ -167,7 +185,7 @@ export const rfqAPI = {
   async list(): Promise<RFQItem[]> {
     return apiFetch<RFQItem[]>('/api/rfq', {}, true)
   },
-  async getQuote(rfqId: string): Promise<{ ai_output: string; unit_price: number; total_price: number } | null> {
+  async getQuote(rfqId: string): Promise<{ id?: string; ai_output: string; unit_price: number; total_price: number } | null> {
     try {
       return apiFetch(`/api/rfq/${rfqId}/quote`, {}, true)
     } catch {
@@ -286,5 +304,43 @@ export const orderAPI = {
       method: 'PATCH',
       body: JSON.stringify({ status }),
     }, true)
+  },
+}
+
+// ─── Purchase endpoints ───────────────────────────────────────────────────────
+
+export const purchaseAPI = {
+  async list(): Promise<PurchaseOrder[]> {
+    return apiFetch<PurchaseOrder[]>('/api/purchases', {}, true)
+  },
+  async create(data: PurchaseOrderCreate): Promise<PurchaseOrder> {
+    return apiFetch<PurchaseOrder>('/api/purchases', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }, true)
+  },
+  async get(id: string): Promise<PurchaseOrder> {
+    return apiFetch<PurchaseOrder>(`/api/purchases/${id}`, {}, true)
+  },
+  async updateStatus(id: string, status: string): Promise<PurchaseOrder> {
+    return apiFetch<PurchaseOrder>(`/api/purchases/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }, true)
+  },
+  async downloadPDF(id: string): Promise<void> {
+    const token = TokenStorage.get()
+    if (!token) throw new Error('UNAUTHENTICATED')
+    const res = await fetch(`${BASE_URL}/api/purchases/${id}/pdf`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (!res.ok) throw new Error('下載失敗')
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `PO-${id.slice(0, 8).toUpperCase()}.pdf`
+    a.click()
+    URL.revokeObjectURL(url)
   },
 }

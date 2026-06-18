@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useAuth } from '@/lib/useAuth'
-import { rfqAPI } from '@/lib/api'
+import { rfqAPI, quoteAPI } from '@/lib/api'
 import TopNav from '@/components/TopNav'
 import type { RFQItem } from '@/types'
 
@@ -24,8 +24,9 @@ export default function DashboardPage() {
   const [rfqLoading, setRfqLoading] = useState(true)
   const [rfqError, setRfqError] = useState('')
   const [selected, setSelected] = useState<RFQItem | null>(null)
-  const [quoteDetail, setQuoteDetail] = useState<{ ai_output: string; unit_price: number; total_price: number } | null>(null)
+  const [quoteDetail, setQuoteDetail] = useState<{ id?: string; ai_output: string; unit_price: number; total_price: number } | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
+  const [pdfLoading, setPdfLoading] = useState(false)
 
   async function openModal(rfq: RFQItem) {
     setSelected(rfq)
@@ -320,9 +321,25 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            <Link href="/quote" className="btn-accent w-full text-center mt-4 block" onClick={closeModal}>
-              重新報價
-            </Link>
+            <div className="flex gap-3 mt-4">
+              {quoteDetail?.id && (
+                <button
+                  onClick={async () => {
+                    setPdfLoading(true)
+                    try { await quoteAPI.downloadPDF(quoteDetail.id!) }
+                    catch { alert('PDF 下載失敗') }
+                    finally { setPdfLoading(false) }
+                  }}
+                  disabled={pdfLoading}
+                  className="flex-1 py-2.5 rounded-xl border border-steel-200 text-steel-700 text-sm hover:bg-steel-50 transition-colors font-medium disabled:opacity-50"
+                >
+                  {pdfLoading ? '產生中…' : '↓ 下載報價單 PDF'}
+                </button>
+              )}
+              <Link href="/quote" className="flex-1 btn-accent text-center py-2.5 text-sm block" onClick={closeModal}>
+                重新報價
+              </Link>
+            </div>
           </div>
         </div>
       )}
