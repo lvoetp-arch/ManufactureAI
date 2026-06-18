@@ -52,6 +52,23 @@ async def create_rfq(payload: RFQCreate, current_user: dict = Depends(get_curren
     return result.data[0]
 
 
+@router.get("/{rfq_id}/quote")
+async def get_rfq_quote(rfq_id: str, current_user: dict = Depends(get_current_user)):
+    """取得詢價單對應的 AI 報價內容"""
+    result = (
+        supabase.table("quotes")
+        .select("*")
+        .eq("rfq_id", rfq_id)
+        .eq("user_id", current_user["id"])
+        .order("created_at", desc=True)
+        .limit(1)
+        .execute()
+    )
+    if not result.data:
+        raise HTTPException(status_code=404, detail="尚無報價記錄")
+    return result.data[0]
+
+
 @router.get("/{rfq_id}", response_model=RFQResponse)
 async def get_rfq(rfq_id: str, current_user: dict = Depends(get_current_user)):
     """取得單一詢價"""

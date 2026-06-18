@@ -1,95 +1,98 @@
 'use client'
 
-import { useState, useEffect, FormEvent } from 'react'
+import { useState, useEffect, useRef, FormEvent } from 'react'
 import { useAuth } from '@/lib/useAuth'
 import { quoteAPI, optionsAPI } from '@/lib/api'
 import TopNav from '@/components/TopNav'
-import type { QuoteResponse, OptionsResponse, APIError } from '@/types'
-
-// Fallback options if the API call fails
-const FALLBACK_OPTIONS: OptionsResponse = {
-  materials: [
-    { id: 'aluminum_6061', name: '鋁合金 6061' },
-    { id: 'stainless_304', name: '不鏽鋼 304' },
-    { id: 'carbon_steel', name: '碳鋼' },
-    { id: 'titanium_gr5', name: '鈦合金 Grade 5' },
-    { id: 'abs_plastic',  name: 'ABS 塑料' },
-    { id: 'pom',          name: 'POM 賽鋼' },
-  ],
-  processes: [
-    { id: 'cnc_milling',  name: 'CNC 銑削' },
-    { id: 'cnc_turning',  name: 'CNC 車削' },
-    { id: 'wire_edm',     name: '線切割 EDM' },
-    { id: '3d_printing',  name: '3D 列印 (SLA/SLS)' },
-    { id: 'sheet_metal',  name: '鈑金成型' },
-    { id: 'casting',      name: '壓鑄' },
-  ],
-  finishes: [
-    { id: 'anodizing',    name: '陽極處理' },
-    { id: 'powder_coat',  name: '粉體塗裝' },
-    { id: 'electroplating', name: '電鍍' },
-    { id: 'polishing',    name: '拋光' },
-    { id: 'sandblasting', name: '噴砂' },
-    { id: 'as_machined',  name: '機械面（不處理）' },
-  ],
-}
-
-function ConfidenceBadge({ score }: { score: number }) {
-  const pct = Math.round(score * 100)
-  const color =
-    pct >= 80 ? 'text-green-700 bg-green-100' :
-    pct >= 60 ? 'text-yellow-700 bg-yellow-100' :
-                'text-red-700 bg-red-100'
-  return (
-    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${color}`}>
-      信心度 {pct}%
-    </span>
-  )
-}
+import type { QuoteResponse, MaterialOption, ProcessOption, FinishOption, APIError } from '@/types'
 
 export default function QuotePage() {
   const { user, loading } = useAuth()
-  const [options, setOptions] = useState<OptionsResponse>(FALLBACK_OPTIONS)
 
-  // Form state
-  const [partName, setPartName]     = useState('')
-  const [material, setMaterial]     = useState('')
-  const [process, setProcess]       = useState('')
-  const [finish, setFinish]         = useState('')
-  const [quantity, setQuantity]     = useState(100)
-  const [description, setDescription] = useState('')
+  // 選單資料
+  const [materials, setMaterials] = useState<MaterialOption[]>([])
+  const [processes, setProcesses] = useState<ProcessOption[]>([])
+  const [finishes, setFinishes]   = useState<FinishOption[]>([])
 
-  // Results
-  const [result, setResult]   = useState<QuoteResponse | null>(null)
-  const [quoting, setQuoting] = useState(false)
+  // 表單欄位
+  const [productName, setProductName] = useState('')
+  const [materialId, setMaterialId]   = useState<number | ''>('')
+  const [processIds, setProcessIds]   = useState<number[]>([])
+  const [finishIds, setFinishIds]     = useState<number[]>([])
+  const [quantity, setQuantity]       = useState(100)
+  const [lengthMm, setLengthMm]       = useState<number | ''>('')
+  const [widthMm, setWidthMm]         = useState<number | ''>('')
+  const [heightMm, setHeightMm]       = useState<number | ''>('')
+  const [drawing, setDrawing]         = useState<File | null>(null)
+  const [stepFile, setStepFile]       = useState<File | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const stepRef = useRef<HTMLInputElement>(null)
+
+  // 結果
+  const [result, setResult]         = useState<QuoteResponse | null>(null)
+  const [quoting, setQuoting]       = useState(false)
   const [quoteError, setQuoteError] = useState('')
 
-  // Load options on mount
+  // 載入材質清單
   useEffect(() => {
     if (!user) return
-    optionsAPI
-      .getAll()
-      .then(setOptions)
-      .catch(() => {
-        // Silently fall back to hardcoded options
-      })
+    optionsAPI.getMaterials().then((res) => setMaterials(res.materials ?? []))
   }, [user])
+
+  // 材質變更 → 動態載入製程 & 表面處理
+  useEffect(() => {
+    if (!materialId) {
+      setProcesses([])
+      setFinishes([])
+      setProcessIds([])
+      setFinishIds([])
+      return
+    }
+    optionsAPI.getByMaterial(materialId).then((res) => {
+      setProcesses(res.processes ?? [])
+      setFinishes(res.finishes ?? [])
+      setProcessIds([])
+      setFinishIds([])
+    })
+  }, [materialId])
+
+  function toggleProcess(id: number) {
+    setProcessIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    )
+  }
+
+  function toggleFinish(id: number) {
+    setFinishIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    )
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    if (!materialId)           { setQuoteError('請選擇材質'); return }
+    if (processIds.length === 0) { setQuoteError('請至少選擇一種製程'); return }
+    if (finishIds.length === 0)  { setQuoteError('請至少選擇一種表面處理'); return }
+
     setQuoteError('')
     setResult(null)
     setQuoting(true)
 
     try {
-      const data = await quoteAPI.generate({
-        part_name: partName,
-        material,
-        process,
-        finish,
-        quantity,
-        description: description || undefined,
-      })
+      const data = await quoteAPI.generate(
+        {
+          product_name: productName,
+          material_id:  materialId as number,
+          process_ids:  processIds,
+          finish_ids:   finishIds,
+          quantity,
+          length_mm: lengthMm !== '' ? Number(lengthMm) : undefined,
+          width_mm:  widthMm  !== '' ? Number(widthMm)  : undefined,
+          height_mm: heightMm !== '' ? Number(heightMm) : undefined,
+        },
+        drawing ?? undefined,
+        stepFile ?? undefined,
+      )
       setResult(data)
     } catch (err: unknown) {
       const apiErr = err as APIError
@@ -120,93 +123,127 @@ export default function QuotePage() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* ── Quote Form ── */}
+          {/* ── 表單 ── */}
           <div className="card p-6">
             <h2 className="font-semibold text-steel-800 mb-5 pb-3 border-b border-steel-100">
               零件規格
             </h2>
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              {/* Part Name */}
+
+              {/* 產品名稱 */}
               <div>
-                <label className="form-label" htmlFor="part_name">
+                <label className="form-label" htmlFor="product_name">
                   零件名稱 <span className="text-red-500">*</span>
                 </label>
                 <input
-                  id="part_name"
+                  id="product_name"
                   type="text"
                   required
                   className="input-field"
                   placeholder="例：CNC 精密軸承座"
-                  value={partName}
-                  onChange={(e) => setPartName(e.target.value)}
+                  value={productName}
+                  onChange={(e) => setProductName(e.target.value)}
                 />
               </div>
 
-              {/* Material */}
+              {/* 材質 */}
               <div>
                 <label className="form-label" htmlFor="material">
-                  材料 <span className="text-red-500">*</span>
+                  材質 <span className="text-red-500">*</span>
                 </label>
                 <select
                   id="material"
-                  required
                   className="input-field"
-                  value={material}
-                  onChange={(e) => setMaterial(e.target.value)}
+                  value={materialId}
+                  onChange={(e) => setMaterialId(e.target.value ? Number(e.target.value) : '')}
                 >
-                  <option value="">請選擇材料</option>
-                  {options.materials.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
+                  <option value="">請選擇材質</option>
+                  {materials.map((m) => (
+                    <option key={m.id} value={m.id}>{m.name}</option>
                   ))}
                 </select>
               </div>
 
-              {/* Process */}
-              <div>
-                <label className="form-label" htmlFor="process">
-                  加工工藝 <span className="text-red-500">*</span>
-                </label>
-                <select
-                  id="process"
-                  required
-                  className="input-field"
-                  value={process}
-                  onChange={(e) => setProcess(e.target.value)}
-                >
-                  <option value="">請選擇加工方式</option>
-                  {options.processes.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* 製程（多選 checkbox） */}
+              {processes.length > 0 && (
+                <div>
+                  <label className="form-label">
+                    加工製程 <span className="text-red-500">*</span>
+                    <span className="text-steel-400 font-normal ml-1">（可多選）</span>
+                  </label>
+                  <div className="grid grid-cols-2 gap-2 mt-1">
+                    {processes.map((p) => (
+                      <label
+                        key={p.id}
+                        className={`flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer text-sm transition-colors ${
+                          processIds.includes(p.id)
+                            ? 'border-amber-400 bg-amber-50 text-amber-800'
+                            : 'border-steel-200 hover:border-steel-300'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          className="hidden"
+                          checked={processIds.includes(p.id)}
+                          onChange={() => toggleProcess(p.id)}
+                        />
+                        <span className={`w-4 h-4 rounded border flex-shrink-0 flex items-center justify-center ${
+                          processIds.includes(p.id) ? 'bg-amber-400 border-amber-400' : 'border-steel-300'
+                        }`}>
+                          {processIds.includes(p.id) && (
+                            <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                            </svg>
+                          )}
+                        </span>
+                        {p.name}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
 
-              {/* Surface Finish */}
-              <div>
-                <label className="form-label" htmlFor="finish">
-                  表面處理 <span className="text-red-500">*</span>
-                </label>
-                <select
-                  id="finish"
-                  required
-                  className="input-field"
-                  value={finish}
-                  onChange={(e) => setFinish(e.target.value)}
-                >
-                  <option value="">請選擇表面處理</option>
-                  {options.finishes.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* 表面處理（多選 checkbox） */}
+              {finishes.length > 0 && (
+                <div>
+                  <label className="form-label">
+                    表面處理 <span className="text-red-500">*</span>
+                    <span className="text-steel-400 font-normal ml-1">（可多選）</span>
+                  </label>
+                  <div className="grid grid-cols-2 gap-2 mt-1">
+                    {finishes.map((f) => (
+                      <label
+                        key={f.id}
+                        className={`flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer text-sm transition-colors ${
+                          finishIds.includes(f.id)
+                            ? 'border-amber-400 bg-amber-50 text-amber-800'
+                            : 'border-steel-200 hover:border-steel-300'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          className="hidden"
+                          checked={finishIds.includes(f.id)}
+                          onChange={() => toggleFinish(f.id)}
+                        />
+                        <span className={`w-4 h-4 rounded border flex-shrink-0 flex items-center justify-center ${
+                          finishIds.includes(f.id) ? 'bg-amber-400 border-amber-400' : 'border-steel-300'
+                        }`}>
+                          {finishIds.includes(f.id) && (
+                            <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                            </svg>
+                          )}
+                        </span>
+                        {f.name}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
 
-              {/* Quantity */}
+              {/* 數量 */}
               <div>
                 <label className="form-label" htmlFor="quantity">
                   數量 <span className="text-red-500">*</span>
@@ -216,27 +253,123 @@ export default function QuotePage() {
                   type="number"
                   required
                   min={1}
-                  max={1000000}
                   className="input-field"
-                  placeholder="100"
                   value={quantity}
                   onChange={(e) => setQuantity(parseInt(e.target.value, 10) || 1)}
                 />
               </div>
 
-              {/* Description */}
+              {/* 尺寸（選填） */}
               <div>
-                <label className="form-label" htmlFor="description">
-                  補充說明（選填）
+                <label className="form-label">
+                  尺寸 mm
+                  <span className="text-steel-400 font-normal ml-1">（選填，提升估算精度）</span>
                 </label>
-                <textarea
-                  id="description"
-                  rows={3}
-                  className="input-field resize-none"
-                  placeholder="公差要求、特殊規格、參考圖紙說明等…"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                />
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    { label: '長', value: lengthMm, set: setLengthMm },
+                    { label: '寬', value: widthMm,  set: setWidthMm  },
+                    { label: '高', value: heightMm, set: setHeightMm },
+                  ] as const).map(({ label, value, set }) => (
+                    <input
+                      key={label}
+                      type="number"
+                      min={0}
+                      step={0.1}
+                      className="input-field"
+                      placeholder={label}
+                      value={value}
+                      onChange={(e) => (set as (v: number | '') => void)(e.target.value ? Number(e.target.value) : '')}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* 附件上傳 */}
+              <div className="grid grid-cols-2 gap-3">
+                {/* 圖紙 */}
+                <div>
+                  <label className="form-label">
+                    圖紙
+                    <span className="text-steel-400 font-normal ml-1">（JPG / PNG / PDF）</span>
+                  </label>
+                  <div
+                    className="border-2 border-dashed border-steel-200 rounded-lg p-3 text-center cursor-pointer hover:border-amber-400 transition-colors min-h-[72px] flex flex-col items-center justify-center"
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    {drawing ? (
+                      <>
+                        <p className="text-xs text-steel-700 truncate w-full text-center">📄 {drawing.name}</p>
+                        <button
+                          type="button"
+                          className="text-xs text-red-500 hover:underline mt-1"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setDrawing(null)
+                            if (fileRef.current) fileRef.current.value = ''
+                          }}
+                        >
+                          移除
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-2xl">🖼️</p>
+                        <p className="text-xs text-steel-400 mt-1">點擊上傳圖紙</p>
+                        <p className="text-xs text-steel-300">AI 可分析內容</p>
+                      </>
+                    )}
+                  </div>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.pdf"
+                    className="hidden"
+                    onChange={(e) => setDrawing(e.target.files?.[0] ?? null)}
+                  />
+                </div>
+
+                {/* 3D 檔 STEP */}
+                <div>
+                  <label className="form-label">
+                    3D 檔
+                    <span className="text-steel-400 font-normal ml-1">（STEP / STP）</span>
+                  </label>
+                  <div
+                    className="border-2 border-dashed border-steel-200 rounded-lg p-3 text-center cursor-pointer hover:border-blue-400 transition-colors min-h-[72px] flex flex-col items-center justify-center"
+                    onClick={() => stepRef.current?.click()}
+                  >
+                    {stepFile ? (
+                      <>
+                        <p className="text-xs text-steel-700 truncate w-full text-center">📦 {stepFile.name}</p>
+                        <button
+                          type="button"
+                          className="text-xs text-red-500 hover:underline mt-1"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setStepFile(null)
+                            if (stepRef.current) stepRef.current.value = ''
+                          }}
+                        >
+                          移除
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-2xl">📦</p>
+                        <p className="text-xs text-steel-400 mt-1">點擊上傳 3D 檔</p>
+                        <p className="text-xs text-steel-300">自動計算體積重量</p>
+                      </>
+                    )}
+                  </div>
+                  <input
+                    ref={stepRef}
+                    type="file"
+                    accept=".step,.stp,.STEP,.STP"
+                    className="hidden"
+                    onChange={(e) => setStepFile(e.target.files?.[0] ?? null)}
+                  />
+                </div>
               </div>
 
               {quoteError && (
@@ -257,7 +390,7 @@ export default function QuotePage() {
             </form>
           </div>
 
-          {/* ── Quote Result ── */}
+          {/* ── 結果區 ── */}
           <div>
             {!result && !quoting && (
               <div className="card p-6 flex flex-col items-center justify-center text-center min-h-64 text-steel-400">
@@ -271,108 +404,143 @@ export default function QuotePage() {
               <div className="card p-6 flex flex-col items-center justify-center min-h-64 text-steel-500">
                 <span className="spinner w-8 h-8 mb-4" />
                 <p className="font-medium">Gemini 2.5 Flash 分析中…</p>
-                <p className="text-sm mt-1 text-steel-400">通常需要 3–8 秒</p>
+                <p className="text-sm mt-1 text-steel-400">通常需要 5–15 秒</p>
               </div>
             )}
 
             {result && (
               <div className="space-y-4">
-                {/* Price Summary */}
+
+                {/* ── 主要輸出卡片 ── */}
                 <div className="card p-6 border-l-4 border-amber-400">
-                  <div className="flex items-start justify-between mb-4">
-                    <div>
-                      <p className="text-xs text-steel-500 uppercase tracking-wide font-semibold mb-1">
-                        AI 報價結果
+                  <p className="text-xs text-steel-500 font-semibold tracking-wide mb-4">
+                    {result.material} &times; {result.quantity.toLocaleString()} 件
+                  </p>
+
+                  {/* 單件 / 總價 */}
+                  <div className="grid grid-cols-2 gap-4 mb-4">
+                    <div className="bg-steel-50 rounded-lg p-3">
+                      <p className="text-xs text-steel-400 mb-1">單件生產成本（不含模具）</p>
+                      <p className="text-2xl font-bold text-steel-900">
+                        NT$ {result.unit_cost.toLocaleString()}
                       </p>
-                      <p className="text-4xl font-bold text-steel-900">
-                        {result.currency}{' '}
-                        {result.unit_price.toLocaleString('zh-TW', {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}
-                        <span className="text-lg font-normal text-steel-500"> /件</span>
-                      </p>
-                      <p className="text-steel-500 text-sm mt-1">
-                        合計{' '}
-                        <span className="font-semibold text-steel-900">
-                          {result.currency}{' '}
-                          {result.total_price.toLocaleString('zh-TW', {
-                            minimumFractionDigits: 2,
-                          })}
-                        </span>
-                        （{quantity.toLocaleString()} 件）
-                      </p>
+                      <p className="text-xs text-steel-400 mt-1">/件</p>
                     </div>
-                    <div className="flex flex-col items-end gap-1">
-                      <ConfidenceBadge score={result.confidence_score} />
-                      <span className="text-xs text-steel-500">
-                        交期 {result.lead_time_days} 天
-                      </span>
+                    <div className="bg-amber-50 rounded-lg p-3">
+                      <p className="text-xs text-steel-400 mb-1">總生產成本（{result.quantity.toLocaleString()} 件）</p>
+                      <p className="text-2xl font-bold text-amber-600">
+                        NT$ {result.estimated_cost.toLocaleString()}
+                      </p>
+                      <p className="text-xs text-steel-400 mt-1">不含模具</p>
                     </div>
                   </div>
-                </div>
 
-                {/* Cost Breakdown */}
-                {result.breakdown && (
-                  <div className="card p-5">
-                    <h3 className="font-semibold text-steel-800 mb-3 text-sm">成本拆解</h3>
-                    <div className="space-y-2">
-                      {[
-                        { label: '材料成本', value: result.breakdown.material_cost },
-                        { label: '加工成本', value: result.breakdown.process_cost },
-                        { label: '表面處理', value: result.breakdown.finish_cost },
-                        { label: '管銷費用', value: result.breakdown.overhead },
-                        { label: '利潤', value: result.breakdown.profit_margin },
-                      ].map(({ label, value }) => (
-                        <div key={label} className="flex items-center justify-between text-sm">
-                          <span className="text-steel-600">{label}</span>
-                          <span className="font-mono text-steel-900 font-medium">
-                            {result.currency} {value.toFixed(2)}
+                  {/* 成本明細 */}
+                  <div className="border-t border-steel-100 pt-3 grid grid-cols-3 gap-2 text-xs">
+                    <div>
+                      <p className="text-steel-400">總材料費</p>
+                      <p className="font-medium text-steel-700">NT$ {result.mat_cost.toLocaleString()}</p>
+                      <p className="text-steel-300">{result.quantity.toLocaleString()} 件合計</p>
+                    </div>
+                    {result.weight_g > 0 && (
+                      <div>
+                        <p className="text-steel-400">單件重量</p>
+                        <p className="font-medium text-steel-700">{result.weight_g} g</p>
+                      </div>
+                    )}
+                    <div>
+                      <p className="text-steel-400">製程難度</p>
+                      <p className="font-medium text-steel-700">&times;{result.difficulty}</p>
+                    </div>
+                  </div>
+
+                  {/* 模具費─两種來源都顯示 */}
+                  {result.has_tooling && (
+                    <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs space-y-1">
+                      <p className="font-semibold text-amber-800">🔧 模具費（另計，不含在上述總價內）</p>
+                      <div className="flex gap-4">
+                        <div>
+                          <span className="text-steel-500">公式估算：</span>
+                          <span className="font-medium text-steel-800">
+                            NT$ {result.tooling_low.toLocaleString()} – {result.tooling_high.toLocaleString()}
                           </span>
                         </div>
-                      ))}
+                      </div>
+                      <p className="text-steel-400">AI 報價建議範圍詳見下方【報價建議範圍】段落</p>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
 
-                {/* AI Notes */}
-                {result.ai_notes && (
-                  <div className="card p-5 bg-steel-900 text-steel-100">
-                    <h3 className="font-semibold text-amber-400 mb-2 text-sm">🤖 AI 分析備註</h3>
-                    <p className="text-sm leading-relaxed text-steel-300">
-                      {result.ai_notes}
-                    </p>
-                  </div>
-                )}
-
-                {/* Alternatives */}
-                {result.alternatives && result.alternatives.length > 0 && (
+                {/* 報價建議範圍 */}
+                {result.ai_output.quote_range && (
                   <div className="card p-5">
-                    <h3 className="font-semibold text-steel-800 mb-3 text-sm">
-                      💡 替代方案
+                    <h3 className="font-semibold text-steel-800 mb-3 text-sm">📊 報價建議範圍
+                      <span className="ml-2 text-xs font-normal text-steel-400">Gemini 2.5 Flash 估算</span>
                     </h3>
-                    <div className="space-y-3">
-                      {result.alternatives.map((alt, i) => (
-                        <div
-                          key={i}
-                          className="flex items-start justify-between gap-4 py-2 border-b border-steel-50 last:border-0"
-                        >
-                          <p className="text-sm text-steel-700">{alt.description}</p>
-                          <div className="text-right shrink-0">
-                            <p className="text-sm font-mono font-semibold text-steel-900">
-                              {result.currency} {alt.unit_price.toFixed(2)}
-                            </p>
-                            <p className="text-xs text-green-600">
-                              省 {alt.savings_percent.toFixed(0)}%
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    <div
+                      className="text-sm text-steel-700 leading-relaxed prose prose-sm max-w-none"
+                      dangerouslySetInnerHTML={{
+                        __html: result.ai_output.quote_range
+                          .trim()
+                          .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                          .replace(/^\* /gm, '')
+                          .replace(/\n/g, '<br/>')
+                      }}
+                    />
                   </div>
                 )}
 
-                {/* Re-quote button */}
+                {/* 製程風險 */}
+                {result.ai_output.process_risk && (
+                  <div className="card p-5 border-l-4 border-red-300">
+                    <h3 className="font-semibold text-red-700 mb-3 text-sm">⚠️ 製程風險提醒</h3>
+                    <div
+                      className="text-sm text-steel-700 leading-relaxed"
+                      dangerouslySetInnerHTML={{
+                        __html: result.ai_output.process_risk
+                          .trim()
+                          .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                          .replace(/^\* /gm, '')
+                          .replace(/\n/g, '<br/>')
+                      }}
+                    />
+                  </div>
+                )}
+
+                {/* 建議注意事項 */}
+                {result.ai_output.suggestions && (
+                  <div className="card p-5 border-l-4 border-blue-300">
+                    <h3 className="font-semibold text-blue-700 mb-3 text-sm">💡 建議注意事項</h3>
+                    <div
+                      className="text-sm text-steel-700 leading-relaxed"
+                      dangerouslySetInnerHTML={{
+                        __html: result.ai_output.suggestions
+                          .trim()
+                          .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                          .replace(/^\* /gm, '')
+                          .replace(/\n/g, '<br/>')
+                      }}
+                    />
+                  </div>
+                )}
+
+                {/* 圖紙 / 3D 檔分析 */}
+                {result.ai_output.drawing_analysis && (
+                  <div className="card p-5 bg-steel-900">
+                    <h3 className="font-semibold text-amber-400 mb-3 text-sm">🗂️ 圖紙 / 3D 檔分析</h3>
+                    <div
+                      className="text-sm text-steel-300 leading-relaxed"
+                      dangerouslySetInnerHTML={{
+                        __html: result.ai_output.drawing_analysis
+                          .trim()
+                          .replace(/\*\*(.+?)\*\*/g, '<strong class="text-white">$1</strong>')
+                          .replace(/^\* /gm, '')
+                          .replace(/\n/g, '<br/>')
+                      }}
+                    />
+                  </div>
+                )}
+
                 <button
                   onClick={() => setResult(null)}
                   className="btn-secondary w-full"

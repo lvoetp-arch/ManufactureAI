@@ -101,28 +101,10 @@ export const authAPI = {
    * Authenticate and receive a JWT token.
    */
   async login(data: LoginRequest): Promise<AuthResponse> {
-    // FastAPI OAuth2 expects form data with username field
-    const formData = new URLSearchParams()
-    formData.append('username', data.email)
-    formData.append('password', data.password)
-
-    const res = await fetch(`${BASE_URL}/auth/login`, {
+    const response = await apiFetch<AuthResponse>('/auth/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formData.toString(),
+      body: JSON.stringify({ email: data.email, password: data.password }),
     })
-
-    if (!res.ok) {
-      let error: APIError
-      try {
-        error = await res.json()
-      } catch {
-        error = { detail: `登入失敗 (${res.status})`, status: res.status }
-      }
-      throw error
-    }
-
-    const response: AuthResponse = await res.json()
     TokenStorage.set(response.access_token)
     TokenStorage.setUser(response.user)
     return response
@@ -147,42 +129,60 @@ export const authAPI = {
 // ─── Options endpoint ─────────────────────────────────────────────────────────
 
 export const optionsAPI = {
-  /**
-   * GET /api/options
-   * Fetch all dropdown options (materials, processes, finishes).
-   */
-  async getAll(): Promise<OptionsResponse> {
+  async getMaterials(): Promise<OptionsResponse> {
     return apiFetch<OptionsResponse>('/api/options', {}, true)
+  },
+  async getByMaterial(materialId: number): Promise<OptionsResponse> {
+    return apiFetch<OptionsResponse>(`/api/options?material_id=${materialId}`, {}, true)
   },
 }
 
 // ─── Quote endpoint ───────────────────────────────────────────────────────────
 
 export const quoteAPI = {
-  /**
-   * POST /api/quote
-   * Generate an AI-powered price quote.
-   */
-  async generate(data: QuoteRequest): Promise<QuoteResponse> {
-    return apiFetch<QuoteResponse>(
-      '/api/quote',
-      {
-        method: 'POST',
-        body: JSON.stringify(data),
-      },
-      true
-    )
+  async generate(data: QuoteRequest, drawing?: File, stepFile?: File): Promise<QuoteResponse> {
+    const token = TokenStorage.get()
+    if (!token) throw new Error('UNAUTHENTICATED')
+
+    const form = new FormData()
+    form.append('product_name', data.product_name)
+    form.append('material_id', String(data.material_id))
+    form.append('process_ids', JSON.stringify(data.process_ids))
+    form.append('finish_ids', JSON.stringify(data.finish_ids))
+    form.append('quantity', String(data.quantity))
+    if (data.length_mm)    form.append('length_mm',    String(data.length_mm))
+    if (data.width_mm)     form.append('width_mm',     String(data.width_mm))
+    if (data.height_mm)    form.append('height_mm',    String(data.height_mm))
+    if (data.shape_factor) form.append('shape_factor', String(data.shape_factor))
+    if (drawing)           form.append('drawing',      drawing)
+    if (stepFile)          form.append('step_file',    stepFile)
+
+    const res = await fetch(`${BASE_URL}/api/quote`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    })
+    if (!res.ok) {
+      let error: APIError
+      try { error = await res.json() }
+      catch { error = { detail: `報價失敗 (${res.status})`, status: res.status } }
+      throw error
+    }
+    return res.json()
   },
 }
 
 // ─── RFQ endpoints ────────────────────────────────────────────────────────────
 
 export const rfqAPI = {
-  /**
-   * GET /api/rfq
-   * List all RFQ items for the authenticated user.
-   */
   async list(): Promise<RFQItem[]> {
     return apiFetch<RFQItem[]>('/api/rfq', {}, true)
+  },
+  async getQuote(rfqId: string): Promise<{ ai_output: string; unit_price: number; total_price: number } | null> {
+    try {
+      return apiFetch(`/api/rfq/${rfqId}/quote`, {}, true)
+    } catch {
+      return null
+    }
   },
 }

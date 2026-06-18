@@ -27,47 +27,69 @@ export interface AuthResponse {
 // ─── Quote ───────────────────────────────────────────────────────────────────
 
 export interface QuoteRequest {
-  part_name: string
-  material: string
-  process: string
-  finish: string
+  product_name: string
+  material_id: number
+  process_ids: number[]
+  finish_ids: number[]
   quantity: number
-  description?: string
+  length_mm?: number
+  width_mm?: number
+  height_mm?: number
+  shape_factor?: number
 }
 
-export interface QuoteBreakdown {
-  material_cost: number
-  process_cost: number
-  finish_cost: number
-  overhead: number
-  profit_margin: number
+export interface QuoteAIOutput {
+  quote_range: string
+  process_risk: string
+  suggestions: string
+  drawing_analysis: string
 }
 
 export interface QuoteResponse {
-  unit_price: number
-  total_price: number
-  currency: string
-  breakdown: QuoteBreakdown
-  lead_time_days: number
-  ai_notes: string
-  confidence_score: number
-  alternatives?: QuoteAlternative[]
-}
-
-export interface QuoteAlternative {
-  description: string
-  unit_price: number
-  savings_percent: number
+  product_name: string
+  material: string
+  processes: string
+  finishes: string
+  quantity: number
+  weight_g: number
+  mat_cost: number
+  estimated_cost: number
+  unit_cost: number
+  tooling_low: number
+  tooling_high: number
+  has_tooling: boolean
+  difficulty: number
+  cap_note: string
+  ai_output: QuoteAIOutput
 }
 
 // ─── Options ─────────────────────────────────────────────────────────────────
 
 export interface OptionsResponse {
-  materials: Option[]
-  processes: Option[]
-  finishes: Option[]
+  materials: MaterialOption[]
+  processes?: ProcessOption[]
+  finishes?: FinishOption[]
 }
 
+export interface MaterialOption {
+  id: number
+  name: string
+}
+
+export interface ProcessOption {
+  id: number
+  name: string
+  type: string
+}
+
+export interface FinishOption {
+  id: number
+  name: string
+  unit_cost: number
+  min_charge: number
+}
+
+// 保留舊 Option 型別相容性
 export interface Option {
   id: string
   name: string
@@ -79,11 +101,15 @@ export interface Option {
 
 export interface RFQItem {
   id: string
-  part_name: string
+  product_name?: string
+  part_name?: string
   material: string
-  process: string
+  process?: string
+  processes?: string
   quantity: number
-  status: 'pending' | 'quoted' | 'accepted' | 'rejected'
+  status: string
+  unit_price?: number
+  total_price?: number
   created_at: string
 }
 
