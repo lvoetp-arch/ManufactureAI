@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import TopNav from '@/components/TopNav'
 import { emailAPI, TokenStorage } from '@/lib/api'
-import type { AuthResponse, EmailSettings, EmailLog } from '@/types'
+import type { AuthResponse, EmailSettings, EmailLog, EmailAttachment } from '@/types'
 
 // ── 狀態徽章 ─────────────────────────────────────────────────────────────────
 const STATUS_BADGE: Record<string, string> = {
@@ -19,6 +19,111 @@ function StatusBadge({ status }: { status: string }) {
     <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_BADGE[status] ?? 'bg-steel-700 text-steel-400'}`}>
       {status}
     </span>
+  )
+}
+
+// ── 附件圖示 ─────────────────────────────────────────────────────────────────
+function AttachmentIcon({ type }: { type: EmailAttachment['type'] }) {
+  if (type === 'step') return <span className="text-xs font-bold bg-purple-500/20 text-purple-300 px-1.5 py-0.5 rounded">.STEP</span>
+  if (type === 'pdf')  return <span className="text-xs font-bold bg-red-500/20 text-red-300 px-1.5 py-0.5 rounded">.PDF</span>
+  return <span className="text-xs font-bold bg-blue-500/20 text-blue-300 px-1.5 py-0.5 rounded">IMG</span>
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+// ── 附件列表區塊 ─────────────────────────────────────────────────────────────
+function AttachmentSection({ attachments }: { attachments: EmailAttachment[] }) {
+  if (!attachments || attachments.length === 0) return null
+
+  return (
+    <div className="border border-purple-500/30 rounded-xl overflow-hidden">
+      <div className="bg-purple-500/10 px-4 py-2">
+        <span className="text-purple-300 text-xs font-semibold">
+          附件（{attachments.length} 個）— AI 已分析
+        </span>
+      </div>
+      <div className="divide-y divide-steel-700">
+        {attachments.map((att, i) => {
+          const a = att.analysis || {}
+          const dims = (a.dimensions_mm as Record<string, number>) || {}
+          const hasAnalysis = !a.error && Object.keys(a).length > 0
+
+          return (
+            <div key={i} className="px-4 py-3">
+              <div className="flex items-center gap-2 mb-1">
+                <AttachmentIcon type={att.type} />
+                <span className="text-white text-sm font-medium flex-1 truncate">{att.filename}</span>
+                <span className="text-steel-500 text-xs">{formatBytes(att.size)}</span>
+                {att.url && (
+                  <a
+                    href={att.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-amber-400 hover:text-amber-300 text-xs transition-colors"
+                  >
+                    開檔
+                  </a>
+                )}
+              </div>
+
+              {/* 圖紙 AI 分析 */}
+              {att.type !== 'step' && hasAnalysis && (
+                <div className="mt-2 text-xs text-steel-300 space-y-0.5">
+                  {(a.part_type as string) && <p>零件類型：{a.part_type as string}</p>}
+                  {(a.complexity as string) && (
+                    <p>複雜度：
+                      <span className={
+                        (a.complexity as string) === 'low' ? 'text-green-400' :
+                        (a.complexity as string) === 'high' ? 'text-red-400' : 'text-amber-400'
+                      }>
+                        {a.complexity as string}
+                      </span>
+                    </p>
+                  )}
+                  {(dims.length || dims.diameter) && (
+                    <p>尺寸：{dims.diameter
+                      ? `直徑 phi${dims.diameter} mm`
+                      : [dims.length, dims.width, dims.height].filter(Boolean).join(' x ') + ' mm'}
+                    </p>
+                  )}
+                  {(a.estimated_processes as string[])?.length > 0 && (
+                    <p>建議加工：{(a.estimated_processes as string[]).join('、')}</p>
+                  )}
+                  {(a.tolerance_class as string) && <p>公差等級：{a.tolerance_class as string}</p>}
+                  {(a.surface_roughness as string) && <p>表面粗糙度：{a.surface_roughness as string}</p>}
+                </div>
+              )}
+
+              {/* STEP AI 分析 */}
+              {att.type === 'step' && hasAnalysis && (
+                <div className="mt-2 text-xs text-steel-300 space-y-0.5">
+                  {dims.length != null && (
+                    <p>尺寸：{dims.length} x {dims.width} x {dims.height} mm</p>
+                  )}
+                  {(a.volume_mm3 as number) != null && (
+                    <p>體積：{((a.volume_mm3 as number) / 1000).toFixed(2)} cm3</p>
+                  )}
+                  {(a.hole_count as number) > 0 && (
+                    <p>偵測圓孔：{a.hole_count as number} 個</p>
+                  )}
+                  {(a.parsed_by as string) && (
+                    <p className="text-steel-500">解析工具：{a.parsed_by as string}</p>
+                  )}
+                </div>
+              )}
+
+              {(a.error as string) && (
+                <p className="mt-1 text-xs text-red-400">AI 分析失敗：{a.error as string}</p>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
@@ -54,22 +159,33 @@ function ConfirmModal({ log, onClose, onConfirm }: ConfirmModalProps) {
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-steel-800 border border-steel-700 rounded-2xl w-full max-w-lg">
-        <div className="p-6 border-b border-steel-700">
+      <div className="bg-steel-800 border border-steel-700 rounded-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
+        <div className="p-6 border-b border-steel-700 shrink-0">
           <h2 className="text-white font-bold text-lg">確認建立 RFQ</h2>
           <p className="text-steel-400 text-sm mt-1 truncate">
             信件：{log.email_subject}
           </p>
         </div>
-        <div className="p-6 space-y-4">
+
+        {/* 可滾動內容區 */}
+        <div className="p-6 space-y-4 overflow-y-auto flex-1">
           {/* AI 清洗結果顯示 */}
           {log.parsed_rfq && (
             <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-sm text-amber-200 space-y-0.5">
-              <p className="font-semibold text-amber-300 mb-1">✦ AI 清洗結果（可修改）</p>
-              {p.surface_finish && <p>表面處理：{p.surface_finish}</p>}
-              {p.dimensions    && <p>尺寸：{p.dimensions}</p>}
+              <p className="font-semibold text-amber-300 mb-1">AI 清洗結果（可修改）</p>
+              {p.surface_finish    && <p>表面處理：{p.surface_finish}</p>}
+              {p.dimensions        && <p>尺寸：{p.dimensions}</p>}
+              {p.tolerance_class   && <p>公差等級：{p.tolerance_class}</p>}
+              {p.surface_roughness && <p>表面粗糙度：{p.surface_roughness}</p>}
             </div>
           )}
+
+          {/* 附件區塊 */}
+          {log.attachments && log.attachments.length > 0 && (
+            <AttachmentSection attachments={log.attachments} />
+          )}
+
+          {/* 表單欄位 */}
           <div className="grid grid-cols-2 gap-3">
             <label className="col-span-2 flex flex-col gap-1">
               <span className="text-steel-400 text-xs">品名 *</span>
@@ -116,7 +232,8 @@ function ConfirmModal({ log, onClose, onConfirm }: ConfirmModalProps) {
             </label>
           </div>
         </div>
-        <div className="p-6 pt-0 flex gap-3">
+
+        <div className="p-6 pt-0 flex gap-3 shrink-0">
           <button
             onClick={onClose}
             className="flex-1 px-4 py-2 bg-steel-700 hover:bg-steel-600 text-steel-200 rounded-xl text-sm transition-colors"
@@ -153,7 +270,6 @@ export default function SettingsPage() {
     if (!u) { router.push('/login'); return }
     setUser(u)
 
-    // 讀取 URL 參數（OAuth 回調結果）
     const params = new URLSearchParams(window.location.search)
     if (params.get('success') === 'gmail_connected') {
       showToast('Gmail 綁定成功！')
@@ -201,8 +317,9 @@ export default function SettingsPage() {
       const result = await emailAPI.syncEmails()
       setSyncMsg(result.message)
       await loadData()
-    } catch (e: any) {
-      setSyncMsg(e?.detail ?? '收信失敗')
+    } catch (e: unknown) {
+      const err = e as { detail?: string }
+      setSyncMsg(err?.detail ?? '收信失敗')
     }
     setSyncing(false)
   }
@@ -222,15 +339,15 @@ export default function SettingsPage() {
       if (data.material)     params.set('material', data.material)
       if (data.quantity)     params.set('quantity', String(data.quantity))
       if (data.processes)    params.set('processes', data.processes)
-      // 尺寸：從 confirmLog 的 parsed_rfq 取得
       const logData = logs.find(l => l.id === logId)
       const p = logData?.parsed_rfq
       if (p?.length_mm) params.set('length_mm', String(p.length_mm))
       if (p?.width_mm)  params.set('width_mm',  String(p.width_mm))
       if (p?.height_mm) params.set('height_mm', String(p.height_mm))
       router.push(`/quote?${params.toString()}`)
-    } catch (e: any) {
-      showToast(e?.detail ?? '建立 RFQ 失敗', true)
+    } catch (e: unknown) {
+      const err = e as { detail?: string }
+      showToast(err?.detail ?? '建立 RFQ 失敗', true)
     }
   }
 
@@ -247,7 +364,6 @@ export default function SettingsPage() {
     <div className="min-h-screen bg-steel-950">
       <TopNav user={user} />
 
-      {/* Toast */}
       {toast && (
         <div className="fixed top-4 right-4 z-50 bg-steel-700 text-white px-4 py-2 rounded-xl shadow-lg text-sm">
           {toast}
@@ -268,14 +384,13 @@ export default function SettingsPage() {
         {/* Gmail 綁定卡片 */}
         <section className="bg-steel-800 border border-steel-700 rounded-2xl p-6">
           <h2 className="text-white font-semibold text-lg mb-4">
-            📧 Gmail 信箱監聽
+            Gmail 信箱監聽
           </h2>
 
           {loadingSettings ? (
             <p className="text-steel-400 text-sm">載入中…</p>
           ) : settings ? (
             <div className="space-y-4">
-              {/* 已綁定 */}
               <div className="flex items-center gap-3 bg-green-500/10 border border-green-500/30 rounded-xl p-4">
                 <div className="w-2.5 h-2.5 bg-green-400 rounded-full shrink-0" />
                 <div className="flex-1">
@@ -292,7 +407,6 @@ export default function SettingsPage() {
                 </button>
               </div>
 
-              {/* 手動收信按鈕 */}
               <div className="flex items-center gap-3">
                 <button
                   onClick={handleSync}
@@ -315,7 +429,7 @@ export default function SettingsPage() {
                 onClick={handleConnect}
                 className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-black font-bold rounded-xl text-sm transition-colors flex items-center gap-2"
               >
-                <span>🔗</span> 連結 Gmail 帳號
+                <span>連結 Gmail 帳號</span>
               </button>
               <p className="text-steel-500 text-xs">
                 * 僅申請 gmail.readonly 讀取權限，不會發送或刪除任何信件。
@@ -345,6 +459,12 @@ export default function SettingsPage() {
                         <span className="text-white font-medium text-sm truncate">
                           {log.email_subject || '（無主旨）'}
                         </span>
+                        {/* 附件數量 badge */}
+                        {log.attachments && log.attachments.length > 0 && (
+                          <span className="text-xs bg-purple-500/20 text-purple-300 px-1.5 py-0.5 rounded-full shrink-0">
+                            {log.attachments.length} 附件
+                          </span>
+                        )}
                       </div>
                       <p className="text-steel-400 text-xs mb-2">
                         {log.email_from} · {log.email_date ? new Date(log.email_date).toLocaleDateString('zh-TW') : '—'}
@@ -392,6 +512,9 @@ export default function SettingsPage() {
                   <span className="flex-1 text-steel-300 text-sm truncate">
                     {log.email_subject || '（無主旨）'}
                   </span>
+                  {log.attachments && log.attachments.length > 0 && (
+                    <span className="text-xs text-purple-400">{log.attachments.length} 附件</span>
+                  )}
                   <span className="text-steel-500 text-xs">
                     {log.email_date ? new Date(log.email_date).toLocaleDateString('zh-TW') : '—'}
                   </span>

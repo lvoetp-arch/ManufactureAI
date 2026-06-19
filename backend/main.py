@@ -7,7 +7,7 @@ from app.routers import auth, rfq, options, quote, customers, factories, product
 from app.services.gemini import init_gemini
 init_gemini()
 
-app = FastAPI(title="ManufactureAI API", version="0.8.0")
+app = FastAPI(title="ManufactureAI API", version="0.9.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -38,7 +38,7 @@ async def root():
 
 @app.get("/health", tags=["Health"])
 async def health_check():
-    return {"status": "healthy", "app": settings.APP_NAME, "env": settings.APP_ENV}
+    return {"status": "healthy", "app": settings.APP_NAME, "env": settings.APP_ENV, "version": "0.9.0"}
 
 
 if __name__ == "__main__":
