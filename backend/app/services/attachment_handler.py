@@ -2,15 +2,17 @@
 attachment_handler.py — Gmail 附件下載 + Supabase Storage 上傳 + AI 分析
 
 支援類型：
-  圖紙：JPG / PNG / PDF  → Gemini Vision 分析
+  圖紙：JPG / PNG / PDF  → Gemini Vision 分析（含 503 retry + fallback）
   3D 檔：STEP / STP      → cadquery 幾何解析（體積、孔位）
 """
 
+import asyncio
 import base64
 import io
 import json
 import re
 import mimetypes
+import time
 from typing import Optional
 import httpx
 from google import genai
@@ -77,16 +79,37 @@ def _upload_to_storage(
         return None
 
 
-# ── Gemini Vision 圖紙分析 ────────────────────────────────────────────────────
+def get_storage_bytes(storage_path: str) -> Optional[bytes]:
+    """
+    從 Supabase Storage 下載檔案，回傳 bytes。
+    storage_path: email-attachments/{user_id}/{email_log_id}/{filename}
+    """
+    try:
+        bucket = "email-attachments"
+        result = supabase.storage.from_(bucket).download(storage_path)
+        return result
+    except Exception as e:
+        print(f"[attachment] Storage download failed for {storage_path}: {e}")
+        return None
+
+
+def extract_storage_path_from_url(signed_url: str, user_id: str, email_log_id: str, filename: str) -> str:
+    """從 signed URL 或直接由 user_id/email_log_id/filename 組成 storage path"""
+    return f"{user_id}/{email_log_id}/{filename}"
+
+
+# ── Gemini Vision 圖紙分析（含 503 retry + fallback）───────────────────────────
 
 async def _analyze_drawing_with_gemini(
     file_bytes: bytes,
     filename: str,
     file_type: str,
+    max_retries: int = 3,
+    retry_delay: float = 5.0,
 ) -> dict:
     """
     用 Gemini Vision 分析圖紙（JPG/PNG/PDF）。
-    回傳結構化 dict，包含零件特徵、加工建議等。
+    503 時 retry 最多 max_retries 次，retry 完仍失敗 → 回傳空分析（讓 RFQ 照常建立）。
     """
     if not settings.GEMINI_API_KEY:
         return {"error": "Gemini API key not configured"}
@@ -125,27 +148,49 @@ async def _analyze_drawing_with_gemini(
   "notes": "其他重要資訊"
 }"""
 
-    try:
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=[
-                types.Part.from_bytes(data=file_bytes, mime_type=mime),
-                types.Part.from_text(text=prompt),
-            ],
-            config=types.GenerateContentConfig(
-                temperature=0.0,
-                max_output_tokens=1024,
-            ),
-        )
-        raw = response.text.strip()
-        raw = re.sub(r'^```(?:json)?\s*', '', raw)
-        raw = re.sub(r'\s*```$', '', raw)
-        return json.loads(raw.strip())
-    except json.JSONDecodeError:
-        return {"raw_analysis": response.text if 'response' in dir() else "解析失敗"}
-    except Exception as e:
-        print(f"[attachment] Gemini vision error: {e}")
-        return {"error": str(e)}
+    last_error = None
+    for attempt in range(max_retries):
+        try:
+            response = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=[
+                    types.Part.from_bytes(data=file_bytes, mime_type=mime),
+                    types.Part.from_text(text=prompt),
+                ],
+                config=types.GenerateContentConfig(
+                    temperature=0.0,
+                    max_output_tokens=1024,
+                ),
+            )
+            raw = response.text.strip()
+            raw = re.sub(r'^```(?:json)?\s*', '', raw)
+            raw = re.sub(r'\s*```$', '', raw)
+            return json.loads(raw.strip())
+
+        except json.JSONDecodeError:
+            # Gemini 回應但 JSON 格式有誤，不重試
+            raw_text = response.text if 'response' in dir() else "解析失敗"
+            return {"raw_analysis": raw_text}
+
+        except Exception as e:
+            err_str = str(e)
+            last_error = err_str
+            # 503 或 overloaded → retry
+            is_retryable = ("503" in err_str or "overloaded" in err_str.lower()
+                            or "unavailable" in err_str.lower() or "429" in err_str)
+            if is_retryable and attempt < max_retries - 1:
+                wait = retry_delay * (attempt + 1)
+                print(f"[attachment] Gemini {attempt+1}/{max_retries} 503/overloaded, retry in {wait}s: {err_str[:80]}")
+                await asyncio.sleep(wait)
+                continue
+            else:
+                # 不可重試的錯誤，或已達最大重試次數
+                print(f"[attachment] Gemini vision error (attempt {attempt+1}): {err_str[:120]}")
+                break
+
+    # 全部 retry 失敗 → 回傳空分析，讓 RFQ 照常建立（fallback）
+    print(f"[attachment] Gemini analysis skipped (fallback): {last_error}")
+    return {"skipped": True, "reason": "Gemini 暫時不可用，圖紙分析已略過"}
 
 
 # ── cadquery STEP 解析 ────────────────────────────────────────────────────────
@@ -173,33 +218,23 @@ def _analyze_step_file(file_bytes: bytes, filename: str) -> dict:
             # 體積
             volume_mm3 = round(result.val().Volume(), 2)
 
-            # 圓孔偵測：透過 OCC 面分析圓柱面
+            # 圓孔偵測
             hole_count = 0
             try:
-                from OCC.Core.BRep import BRep_Tool
-                from OCC.Core.BRepAdaptor import BRepAdaptor_Surface
-                from OCC.Core.GeomAbs import GeomAbs_Cylinder
-                from OCC.Core.TopExp import TopExp_Explorer
-                from OCC.Core.TopAbs import TopAbs_FACE
-
-                explorer = TopExp_Explorer(result.val().wrapped, TopAbs_FACE)
-                while explorer.More():
-                    face = explorer.Current()
-                    adaptor = BRepAdaptor_Surface(face)
-                    if adaptor.GetType() == GeomAbs_Cylinder:
-                        r = adaptor.Cylinder().Radius()
-                        if r < 20:  # 半徑 < 20mm 的圓柱面計為小圓孔
-                            hole_count += 1
-                    explorer.Next()
+                for face in result.val().Faces():
+                    if face.geomType() == "CYLINDER":
+                        try:
+                            surf = face.geomAdaptor()
+                            radius_mm = surf.Radius()
+                            if 0.25 < radius_mm < 20:
+                                hole_count += 1
+                        except Exception:
+                            continue
             except Exception as hole_err:
                 print(f"[attachment] hole detection fallback: {hole_err}")
-                # OCC 失敗就用 cadquery 自己的 API
                 try:
-                    for face in result.faces("|Z").vals():
-                        pass  # 至少確認 shapes 可存取
-                    # 简單計算圓彧 edges 數量作為 hole 估算
                     edges = result.edges("%Circle").vals()
-                    hole_count = max(0, len(edges) // 2)  # 圓彧通常成對
+                    hole_count = max(0, len(edges) // 2)
                 except Exception:
                     hole_count = 0
 
@@ -217,7 +252,6 @@ def _analyze_step_file(file_bytes: bytes, filename: str) -> dict:
             os.unlink(tmp_path)
 
     except ImportError:
-        # cadquery 未安裝，用 regex fallback
         return _step_regex_fallback(file_bytes, filename)
     except Exception as e:
         print(f"[attachment] STEP parse error: {e}")
@@ -228,13 +262,12 @@ def _step_regex_fallback(file_bytes: bytes, filename: str) -> dict:
     """cadquery 不可用時，用 regex 從 STEP 文字抽取 bounding box"""
     try:
         text = file_bytes.decode("utf-8", errors="replace")
-        # 嘗試找 CARTESIAN_POINT 座標
         points = re.findall(
             r'CARTESIAN_POINT\s*\([^,]+,\s*\(([^)]+)\)\s*\)',
             text
         )
         coords = []
-        for p in points[:500]:  # 只看前 500 個
+        for p in points[:500]:
             try:
                 vals = [float(x) for x in p.split(",")]
                 if len(vals) == 3:
@@ -277,6 +310,7 @@ async def process_email_attachments(
         "filename": "part.jpg",
         "type": "image",
         "size": 12345,
+        "storage_path": "user_id/log_id/part.jpg",
         "url": "https://...",
         "analysis": { ... Gemini 或 cadquery 結果 ... }
       }
@@ -322,9 +356,10 @@ async def process_email_attachments(
             print(f"[attachment] Processing {filename} ({size} bytes, type={file_type})")
 
             # 上傳到 Supabase Storage
+            storage_path = f"{user_id}/{email_log_id}/{filename}"
             url = _upload_to_storage(file_bytes, filename, user_id, email_log_id)
 
-            # AI 分析
+            # AI 分析（503 fallback 已在函數內處理）
             analysis = {}
             if file_type in ("image", "pdf"):
                 analysis = await _analyze_drawing_with_gemini(file_bytes, filename, file_type)
@@ -332,11 +367,12 @@ async def process_email_attachments(
                 analysis = _analyze_step_file(file_bytes, filename)
 
             attachments.append({
-                "filename": filename,
-                "type":     file_type,
-                "size":     size,
-                "url":      url,
-                "analysis": analysis,
+                "filename":     filename,
+                "type":         file_type,
+                "size":         size,
+                "storage_path": storage_path,   # 新增：供後端直接抓 bytes
+                "url":          url,
+                "analysis":     analysis,
             })
 
     return attachments

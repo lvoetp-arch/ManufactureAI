@@ -139,7 +139,18 @@ export const optionsAPI = {
 // ─── Quote endpoint ───────────────────────────────────────────────────────────
 
 export const quoteAPI = {
-  async generate(data: QuoteRequest, drawing?: File, stepFile?: File): Promise<QuoteResponse> {
+  /**
+   * 生成 AI 報價。
+   * emailLogId：若從 Email RFQ 來，傳入 email_log_id，
+   *             後端會直接從 Supabase Storage 抓圖紙/STEP，
+   *             不需要前端塞 Storage URL 進 file input。
+   */
+  async generate(
+    data: QuoteRequest,
+    drawing?: File,
+    stepFile?: File,
+    emailLogId?: string,
+  ): Promise<QuoteResponse> {
     const token = TokenStorage.get()
     if (!token) throw new Error('UNAUTHENTICATED')
 
@@ -153,6 +164,7 @@ export const quoteAPI = {
     if (data.width_mm)     form.append('width_mm',     String(data.width_mm))
     if (data.height_mm)    form.append('height_mm',    String(data.height_mm))
     if (data.shape_factor) form.append('shape_factor', String(data.shape_factor))
+    if (emailLogId)        form.append('email_log_id', emailLogId)
     if (drawing)           form.append('drawing',      drawing)
     if (stepFile)          form.append('step_file',    stepFile)
 
