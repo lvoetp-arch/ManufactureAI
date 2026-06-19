@@ -1,13 +1,14 @@
 'use client'
 
-import { useState, useEffect, useRef, FormEvent } from 'react'
+import { useState, useEffect, useRef, FormEvent, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useAuth } from '@/lib/useAuth'
 import { quoteAPI, optionsAPI } from '@/lib/api'
 import TopNav from '@/components/TopNav'
 import type { QuoteResponse, MaterialOption, ProcessOption, FinishOption, APIError } from '@/types'
 
-export default function QuotePage() {
+// useSearchParams 需要被 Suspense 包裹，抽出內層 component
+function QuotePageInner() {
   const { user, loading } = useAuth()
   const searchParams = useSearchParams()
 
@@ -599,5 +600,17 @@ export default function QuotePage() {
         </div>
       </main>
     </div>
+  )
+}
+
+export default function QuotePage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center bg-steel-50">
+        <span className="spinner text-steel-400" />
+      </div>
+    }>
+      <QuotePageInner />
+    </Suspense>
   )
 }
