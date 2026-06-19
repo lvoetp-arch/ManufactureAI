@@ -341,9 +341,10 @@ export default function SettingsPage() {
       if (data.processes)    params.set('processes', data.processes)
       const logData = logs.find(l => l.id === logId)
       const p = logData?.parsed_rfq
-      if (p?.length_mm) params.set('length_mm', String(p.length_mm))
-      if (p?.width_mm)  params.set('width_mm',  String(p.width_mm))
-      if (p?.height_mm) params.set('height_mm', String(p.height_mm))
+      if (p?.length_mm)      params.set('length_mm', String(p.length_mm))
+      if (p?.width_mm)       params.set('width_mm',  String(p.width_mm))
+      if (p?.height_mm)      params.set('height_mm', String(p.height_mm))
+      if (p?.surface_finish) params.set('surface_finish', p.surface_finish)
       router.push(`/quote?${params.toString()}`)
     } catch (e: unknown) {
       const err = e as { detail?: string }

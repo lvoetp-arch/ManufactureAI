@@ -65,6 +65,43 @@ function QuotePageInner() {
     }
   }, [searchParams])
 
+  // 材質載入完成後，自動比對 URL 參數的 material 文字 → 設定 materialId
+  useEffect(() => {
+    if (!materials.length) return
+    const mat = searchParams.get('material')
+    if (!mat || materialId) return  // 已有選擇就不覆蓋
+    const normalized = mat.toLowerCase().replace(/[\s-_]/g, '')
+    const matched = materials.find(m => {
+      const n = m.name.toLowerCase().replace(/[\s-_]/g, '')
+      return n.includes(normalized) || normalized.includes(n)
+    })
+    if (matched) setMaterialId(matched.id)
+  }, [materials, searchParams])
+
+  // 製程載入完成後，自動比對 URL 參數的 processes 文字 → 勾選
+  useEffect(() => {
+    if (!processes.length) return
+    const proc = searchParams.get('processes')
+    if (!proc || processIds.length) return  // 已有選擇就不覆蓋
+    const keywords = proc.toLowerCase().split(/[,，、\s]+/).filter(Boolean)
+    const matched = processes
+      .filter(p => keywords.some(k => p.name.toLowerCase().includes(k) || k.includes(p.name.toLowerCase())))
+      .map(p => p.id)
+    if (matched.length) setProcessIds(matched)
+  }, [processes, searchParams])
+
+  // 表面處理載入完成後，自動比對 URL 參數的 surface_finish 文字 → 勾選
+  useEffect(() => {
+    if (!finishes.length) return
+    const finish = searchParams.get('surface_finish')
+    if (!finish || finishIds.length) return
+    const keywords = finish.toLowerCase().split(/[,，、\s]+/).filter(Boolean)
+    const matched = finishes
+      .filter(f => keywords.some(k => f.name.toLowerCase().includes(k) || k.includes(f.name.toLowerCase())))
+      .map(f => f.id)
+    if (matched.length) setFinishIds(matched)
+  }, [finishes, searchParams])
+
   // 載入材質清單
   useEffect(() => {
     if (!user) return

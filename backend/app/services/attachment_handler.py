@@ -173,18 +173,35 @@ def _analyze_step_file(file_bytes: bytes, filename: str) -> dict:
             # 體積
             volume_mm3 = round(result.val().Volume(), 2)
 
-            # 圓孔偵測（半徑 < 15mm 的圓柱面）
-            solid = result.val()
+            # 圓孔偵測：透過 OCC 面分析圓柱面
             hole_count = 0
             try:
-                for face in solid.Faces():
-                    if hasattr(face, 'geomType') and face.geomType() == 'CYLINDER':
-                        props = face.BoundingBox()
-                        r = (props.xmax - props.xmin) / 2
-                        if r < 15:
+                from OCC.Core.BRep import BRep_Tool
+                from OCC.Core.BRepAdaptor import BRepAdaptor_Surface
+                from OCC.Core.GeomAbs import GeomAbs_Cylinder
+                from OCC.Core.TopExp import TopExp_Explorer
+                from OCC.Core.TopAbs import TopAbs_FACE
+
+                explorer = TopExp_Explorer(result.val().wrapped, TopAbs_FACE)
+                while explorer.More():
+                    face = explorer.Current()
+                    adaptor = BRepAdaptor_Surface(face)
+                    if adaptor.GetType() == GeomAbs_Cylinder:
+                        r = adaptor.Cylinder().Radius()
+                        if r < 20:  # 半徑 < 20mm 的圓柱面計為小圓孔
                             hole_count += 1
-            except Exception:
-                pass
+                    explorer.Next()
+            except Exception as hole_err:
+                print(f"[attachment] hole detection fallback: {hole_err}")
+                # OCC 失敗就用 cadquery 自己的 API
+                try:
+                    for face in result.faces("|Z").vals():
+                        pass  # 至少確認 shapes 可存取
+                    # 简單計算圓彧 edges 數量作為 hole 估算
+                    edges = result.edges("%Circle").vals()
+                    hole_count = max(0, len(edges) // 2)  # 圓彧通常成對
+                except Exception:
+                    hole_count = 0
 
             return {
                 "dimensions_mm": {
