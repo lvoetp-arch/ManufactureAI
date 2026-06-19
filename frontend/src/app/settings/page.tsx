@@ -1,0 +1,406 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import TopNav from '@/components/TopNav'
+import { emailAPI, TokenStorage } from '@/lib/api'
+import type { AuthResponse, EmailSettings, EmailLog } from '@/types'
+
+// ── 狀態徽章 ─────────────────────────────────────────────────────────────────
+const STATUS_BADGE: Record<string, string> = {
+  '收到':    'bg-blue-500/20 text-blue-300',
+  '已清洗':  'bg-amber-500/20 text-amber-300',
+  '已建RFQ': 'bg-green-500/20 text-green-300',
+  '已忽略':  'bg-steel-700 text-steel-400',
+}
+
+function StatusBadge({ status }: { status: string }) {
+  return (
+    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_BADGE[status] ?? 'bg-steel-700 text-steel-400'}`}>
+      {status}
+    </span>
+  )
+}
+
+// ── 確認 Modal ───────────────────────────────────────────────────────────────
+interface ConfirmModalProps {
+  log: EmailLog
+  onClose: () => void
+  onConfirm: (logId: string, data: {
+    product_name?: string; material?: string
+    processes?: string; quantity?: number; notes?: string
+  }) => Promise<void>
+}
+
+function ConfirmModal({ log, onClose, onConfirm }: ConfirmModalProps) {
+  const p = log.parsed_rfq ?? {}
+  const [form, setForm] = useState({
+    product_name: p.product_name ?? log.email_subject ?? '',
+    material:     p.material ?? '',
+    processes:    p.processes ?? '',
+    quantity:     String(p.quantity ?? ''),
+    notes:        p.notes ?? '',
+  })
+  const [loading, setLoading] = useState(false)
+
+  async function handleSubmit() {
+    setLoading(true)
+    await onConfirm(log.id, {
+      ...form,
+      quantity: form.quantity ? parseInt(form.quantity) : undefined,
+    })
+    setLoading(false)
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+      <div className="bg-steel-800 border border-steel-700 rounded-2xl w-full max-w-lg">
+        <div className="p-6 border-b border-steel-700">
+          <h2 className="text-white font-bold text-lg">確認建立 RFQ</h2>
+          <p className="text-steel-400 text-sm mt-1 truncate">
+            信件：{log.email_subject}
+          </p>
+        </div>
+        <div className="p-6 space-y-4">
+          {/* AI 清洗結果顯示 */}
+          {log.parsed_rfq && (
+            <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-sm text-amber-200 space-y-0.5">
+              <p className="font-semibold text-amber-300 mb-1">✦ AI 清洗結果（可修改）</p>
+              {p.surface_finish && <p>表面處理：{p.surface_finish}</p>}
+              {p.dimensions    && <p>尺寸：{p.dimensions}</p>}
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <label className="col-span-2 flex flex-col gap-1">
+              <span className="text-steel-400 text-xs">品名 *</span>
+              <input
+                className="bg-steel-700 border border-steel-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-amber-400"
+                value={form.product_name}
+                onChange={e => setForm(f => ({ ...f, product_name: e.target.value }))}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-steel-400 text-xs">材質</span>
+              <input
+                className="bg-steel-700 border border-steel-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-amber-400"
+                value={form.material}
+                onChange={e => setForm(f => ({ ...f, material: e.target.value }))}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-steel-400 text-xs">數量</span>
+              <input
+                type="number"
+                className="bg-steel-700 border border-steel-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-amber-400"
+                value={form.quantity}
+                onChange={e => setForm(f => ({ ...f, quantity: e.target.value }))}
+              />
+            </label>
+            <label className="col-span-2 flex flex-col gap-1">
+              <span className="text-steel-400 text-xs">加工方式</span>
+              <input
+                className="bg-steel-700 border border-steel-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-amber-400"
+                value={form.processes}
+                placeholder="例：CNC 車削, 鑽孔"
+                onChange={e => setForm(f => ({ ...f, processes: e.target.value }))}
+              />
+            </label>
+            <label className="col-span-2 flex flex-col gap-1">
+              <span className="text-steel-400 text-xs">備註</span>
+              <textarea
+                rows={2}
+                className="bg-steel-700 border border-steel-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-amber-400 resize-none"
+                value={form.notes}
+                onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
+              />
+            </label>
+          </div>
+        </div>
+        <div className="p-6 pt-0 flex gap-3">
+          <button
+            onClick={onClose}
+            className="flex-1 px-4 py-2 bg-steel-700 hover:bg-steel-600 text-steel-200 rounded-xl text-sm transition-colors"
+          >
+            取消
+          </button>
+          <button
+            onClick={handleSubmit}
+            disabled={loading || !form.product_name}
+            className="flex-1 px-4 py-2 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-black font-semibold rounded-xl text-sm transition-colors"
+          >
+            {loading ? '建立中…' : '確認建立 RFQ'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── 主頁面 ───────────────────────────────────────────────────────────────────
+export default function SettingsPage() {
+  const router = useRouter()
+  const [user, setUser]               = useState<AuthResponse['user'] | null>(null)
+  const [settings, setSettings]       = useState<EmailSettings | null>(null)
+  const [logs, setLogs]               = useState<EmailLog[]>([])
+  const [loadingSettings, setLoadingSettings] = useState(true)
+  const [syncing, setSyncing]         = useState(false)
+  const [syncMsg, setSyncMsg]         = useState('')
+  const [confirmLog, setConfirmLog]   = useState<EmailLog | null>(null)
+  const [toast, setToast]             = useState('')
+
+  useEffect(() => {
+    const u = TokenStorage.getUser()
+    if (!u) { router.push('/login'); return }
+    setUser(u)
+
+    // 讀取 URL 參數（OAuth 回調結果）
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('success') === 'gmail_connected') {
+      showToast('Gmail 綁定成功！')
+      window.history.replaceState({}, '', '/settings')
+    } else if (params.get('error')) {
+      showToast('Gmail 綁定失敗，請重試', true)
+      window.history.replaceState({}, '', '/settings')
+    }
+
+    loadData()
+  }, [])
+
+  function showToast(msg: string, isError = false) {
+    setToast(msg)
+    setTimeout(() => setToast(''), 3000)
+  }
+
+  async function loadData() {
+    setLoadingSettings(true)
+    const [s, l] = await Promise.all([
+      emailAPI.getSettings(),
+      emailAPI.getLogs(),
+    ])
+    setSettings(s)
+    setLogs(l)
+    setLoadingSettings(false)
+  }
+
+  function handleConnect() {
+    window.location.href = emailAPI.getOAuthUrl()
+  }
+
+  async function handleDisconnect() {
+    if (!confirm('確定要解除 Gmail 綁定嗎？')) return
+    await emailAPI.deleteSettings()
+    setSettings(null)
+    setLogs([])
+    showToast('已解除綁定')
+  }
+
+  async function handleSync() {
+    setSyncing(true)
+    setSyncMsg('')
+    try {
+      const result = await emailAPI.syncEmails()
+      setSyncMsg(result.message)
+      await loadData()
+    } catch (e: any) {
+      setSyncMsg(e?.detail ?? '收信失敗')
+    }
+    setSyncing(false)
+  }
+
+  async function handleConfirm(
+    logId: string,
+    data: { product_name?: string; material?: string; processes?: string; quantity?: number; notes?: string }
+  ) {
+    try {
+      const result = await emailAPI.confirmLog(logId, data)
+      showToast(result.message)
+      setConfirmLog(null)
+      await loadData()
+      // 確認建立後跳到 AI 報價頁面，帶入已知參數
+      const params = new URLSearchParams()
+      if (data.product_name) params.set('product_name', data.product_name)
+      if (data.material)     params.set('material', data.material)
+      if (data.quantity)     params.set('quantity', String(data.quantity))
+      if (data.processes)    params.set('processes', data.processes)
+      // 尺寸：從 confirmLog 的 parsed_rfq 取得
+      const logData = logs.find(l => l.id === logId)
+      const p = logData?.parsed_rfq
+      if (p?.length_mm) params.set('length_mm', String(p.length_mm))
+      if (p?.width_mm)  params.set('width_mm',  String(p.width_mm))
+      if (p?.height_mm) params.set('height_mm', String(p.height_mm))
+      router.push(`/quote?${params.toString()}`)
+    } catch (e: any) {
+      showToast(e?.detail ?? '建立 RFQ 失敗', true)
+    }
+  }
+
+  async function handleIgnore(logId: string) {
+    if (!confirm('確定忽略此封信件？')) return
+    await emailAPI.ignoreLog(logId)
+    await loadData()
+  }
+
+  const pendingLogs = logs.filter(l => l.status === '收到' || l.status === '已清洗')
+  const doneLogs    = logs.filter(l => l.status === '已建RFQ' || l.status === '已忽略')
+
+  return (
+    <div className="min-h-screen bg-steel-950">
+      <TopNav user={user} />
+
+      {/* Toast */}
+      {toast && (
+        <div className="fixed top-4 right-4 z-50 bg-steel-700 text-white px-4 py-2 rounded-xl shadow-lg text-sm">
+          {toast}
+        </div>
+      )}
+
+      {confirmLog && (
+        <ConfirmModal
+          log={confirmLog}
+          onClose={() => setConfirmLog(null)}
+          onConfirm={handleConfirm}
+        />
+      )}
+
+      <main className="max-w-3xl mx-auto px-4 py-8 space-y-8">
+        <h1 className="text-white text-2xl font-bold">系統設定</h1>
+
+        {/* Gmail 綁定卡片 */}
+        <section className="bg-steel-800 border border-steel-700 rounded-2xl p-6">
+          <h2 className="text-white font-semibold text-lg mb-4">
+            📧 Gmail 信箱監聽
+          </h2>
+
+          {loadingSettings ? (
+            <p className="text-steel-400 text-sm">載入中…</p>
+          ) : settings ? (
+            <div className="space-y-4">
+              {/* 已綁定 */}
+              <div className="flex items-center gap-3 bg-green-500/10 border border-green-500/30 rounded-xl p-4">
+                <div className="w-2.5 h-2.5 bg-green-400 rounded-full shrink-0" />
+                <div className="flex-1">
+                  <p className="text-green-300 font-medium">{settings.email_address}</p>
+                  <p className="text-steel-400 text-xs mt-0.5">
+                    綁定時間：{new Date(settings.created_at).toLocaleDateString('zh-TW')}
+                  </p>
+                </div>
+                <button
+                  onClick={handleDisconnect}
+                  className="text-red-400 hover:text-red-300 text-sm transition-colors"
+                >
+                  解除綁定
+                </button>
+              </div>
+
+              {/* 手動收信按鈕 */}
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={handleSync}
+                  disabled={syncing}
+                  className="px-4 py-2 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-black font-semibold rounded-xl text-sm transition-colors"
+                >
+                  {syncing ? '收信中…' : '立即收信'}
+                </button>
+                {syncMsg && (
+                  <span className="text-steel-300 text-sm">{syncMsg}</span>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-steel-400 text-sm">
+                綁定 Gmail 後，系統可自動監聽詢價信件並用 AI 清洗內容，快速建立 RFQ。
+              </p>
+              <button
+                onClick={handleConnect}
+                className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-black font-bold rounded-xl text-sm transition-colors flex items-center gap-2"
+              >
+                <span>🔗</span> 連結 Gmail 帳號
+              </button>
+              <p className="text-steel-500 text-xs">
+                * 僅申請 gmail.readonly 讀取權限，不會發送或刪除任何信件。
+              </p>
+            </div>
+          )}
+        </section>
+
+        {/* 待處理信件 */}
+        {pendingLogs.length > 0 && (
+          <section className="bg-steel-800 border border-steel-700 rounded-2xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-steel-700 flex items-center justify-between">
+              <h2 className="text-white font-semibold">
+                待處理信件
+                <span className="ml-2 bg-amber-500 text-black text-xs font-bold px-2 py-0.5 rounded-full">
+                  {pendingLogs.length}
+                </span>
+              </h2>
+            </div>
+            <div className="divide-y divide-steel-700">
+              {pendingLogs.map(log => (
+                <div key={log.id} className="px-6 py-4 hover:bg-steel-750 transition-colors">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <StatusBadge status={log.status} />
+                        <span className="text-white font-medium text-sm truncate">
+                          {log.email_subject || '（無主旨）'}
+                        </span>
+                      </div>
+                      <p className="text-steel-400 text-xs mb-2">
+                        {log.email_from} · {log.email_date ? new Date(log.email_date).toLocaleDateString('zh-TW') : '—'}
+                      </p>
+                      {log.parsed_rfq && (
+                        <div className="text-xs text-steel-300 flex flex-wrap gap-x-4 gap-y-0.5">
+                          {log.parsed_rfq.product_name && <span>品名：{log.parsed_rfq.product_name}</span>}
+                          {log.parsed_rfq.material     && <span>材質：{log.parsed_rfq.material}</span>}
+                          {log.parsed_rfq.quantity     && <span>數量：{log.parsed_rfq.quantity}</span>}
+                          {log.parsed_rfq.processes    && <span>加工：{log.parsed_rfq.processes}</span>}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex flex-col gap-2 shrink-0">
+                      <button
+                        onClick={() => setConfirmLog(log)}
+                        className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-black font-semibold rounded-lg text-xs transition-colors"
+                      >
+                        建立 RFQ
+                      </button>
+                      <button
+                        onClick={() => handleIgnore(log.id)}
+                        className="px-3 py-1.5 bg-steel-700 hover:bg-steel-600 text-steel-300 rounded-lg text-xs transition-colors"
+                      >
+                        忽略
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 歷史記錄 */}
+        {doneLogs.length > 0 && (
+          <section className="bg-steel-800 border border-steel-700 rounded-2xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-steel-700">
+              <h2 className="text-white font-semibold text-sm">歷史信件記錄</h2>
+            </div>
+            <div className="divide-y divide-steel-700">
+              {doneLogs.slice(0, 10).map(log => (
+                <div key={log.id} className="px-6 py-3 flex items-center gap-3">
+                  <StatusBadge status={log.status} />
+                  <span className="flex-1 text-steel-300 text-sm truncate">
+                    {log.email_subject || '（無主旨）'}
+                  </span>
+                  <span className="text-steel-500 text-xs">
+                    {log.email_date ? new Date(log.email_date).toLocaleDateString('zh-TW') : '—'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
+    </div>
+  )
+}

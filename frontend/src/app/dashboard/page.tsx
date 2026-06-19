@@ -231,7 +231,7 @@ export default function DashboardPage() {
                 </div>
                 <div className="bg-steel-50 rounded-lg p-3">
                   <p className="text-xs text-steel-400">數量</p>
-                  <p className="font-medium text-steel-800 mt-0.5">{selected.quantity.toLocaleString()} 件</p>
+                  <p className="font-medium text-steel-800 mt-0.5">{selected.quantity ? selected.quantity.toLocaleString() : '—'} 件</p>
                 </div>
               </div>
 

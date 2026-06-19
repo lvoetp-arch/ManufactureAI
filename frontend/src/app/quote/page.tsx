@@ -1,13 +1,16 @@
 'use client'
 
-import { useState, useEffect, useRef, FormEvent } from 'react'
+import { useState, useEffect, useRef, FormEvent, Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { useAuth } from '@/lib/useAuth'
 import { quoteAPI, optionsAPI } from '@/lib/api'
 import TopNav from '@/components/TopNav'
 import type { QuoteResponse, MaterialOption, ProcessOption, FinishOption, APIError } from '@/types'
 
-export default function QuotePage() {
+// useSearchParams 需要被 Suspense 包裹，抽出內層 component
+function QuotePageInner() {
   const { user, loading } = useAuth()
+  const searchParams = useSearchParams()
 
   // 選單資料
   const [materials, setMaterials] = useState<MaterialOption[]>([])
@@ -32,6 +35,35 @@ export default function QuotePage() {
   const [result, setResult]         = useState<QuoteResponse | null>(null)
   const [quoting, setQuoting]       = useState(false)
   const [quoteError, setQuoteError] = useState('')
+
+  // URL 參數帶入（從 Email RFQ 確認後跳轉過來）
+  const [emailHint, setEmailHint] = useState<{
+    product_name?: string; material?: string; quantity?: number; processes?: string; dimensions?: string
+  } | null>(null)
+
+  useEffect(() => {
+    const pn   = searchParams.get('product_name')
+    const mat  = searchParams.get('material')
+    const qty  = searchParams.get('quantity')
+    const proc = searchParams.get('processes')
+    const len  = searchParams.get('length_mm')
+    const wid  = searchParams.get('width_mm')
+    const hei  = searchParams.get('height_mm')
+    if (pn || mat || qty || proc || len || wid || hei) {
+      if (pn)  setProductName(pn)
+      if (qty) setQuantity(parseInt(qty) || 100)
+      if (len) setLengthMm(parseFloat(len))
+      if (wid) setWidthMm(parseFloat(wid))
+      if (hei) setHeightMm(parseFloat(hei))
+      setEmailHint({
+        product_name: pn ?? undefined,
+        material:     mat ?? undefined,
+        quantity:     qty ? parseInt(qty) : undefined,
+        processes:    proc ?? undefined,
+        dimensions:   (len && wid && hei) ? `${len} x ${wid} x ${hei} mm` : undefined,
+      })
+    }
+  }, [searchParams])
 
   // 載入材質清單
   useEffect(() => {
@@ -130,6 +162,21 @@ export default function QuotePage() {
             </h2>
 
             <form onSubmit={handleSubmit} className="space-y-4">
+
+              {/* Email RFQ 帶入提示卡片 */}
+              {emailHint && (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                  <p className="text-amber-700 text-xs font-semibold mb-2">✦ 從 Email 詢價帶入資訊，請選擇材質、製程及表面處理</p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-amber-800">
+                    {emailHint.product_name && <span>品名：{emailHint.product_name}</span>}
+                    {emailHint.material     && <span>材質參考：{emailHint.material}</span>}
+                    {emailHint.quantity     && <span>數量：{emailHint.quantity}</span>}
+                    {emailHint.processes    && <span>加工：{emailHint.processes}</span>}
+                    {emailHint.dimensions   && <span>尺寸：{emailHint.dimensions}（已帶入）</span>}
+                  </div>
+                  <p className="text-amber-500 text-xs mt-2">⚠️ 圖紙及 3D 檔無法自動帶入，如信件含附件請手動上傳</p>
+                </div>
+              )}
 
               {/* 產品名稱 */}
               <div>
@@ -553,5 +600,17 @@ export default function QuotePage() {
         </div>
       </main>
     </div>
+  )
+}
+
+export default function QuotePage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center bg-steel-50">
+        <span className="spinner text-steel-400" />
+      </div>
+    }>
+      <QuotePageInner />
+    </Suspense>
   )
 }

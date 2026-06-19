@@ -314,3 +314,51 @@ export interface FinanceSummary {
   overdue_receivable_amount: number
   overdue_payable_amount: number
 }
+
+// ─── Email Settings ──────────────────────────────────────────────────────────────────────
+
+export interface EmailSettings {
+  id: string
+  user_id: string
+  email_address: string
+  provider: string
+  is_active: boolean
+  created_at: string
+}
+
+export type EmailLogStatus = '收到' | '已清洗' | '已建RFQ' | '已忽略'
+
+export interface ParsedRFQ {
+  product_name?: string
+  material?: string
+  processes?: string
+  quantity?: number
+  surface_finish?: string
+  dimensions?: string
+  notes?: string
+  length_mm?: number
+  width_mm?: number
+  height_mm?: number
+}
+
+export interface EmailLog {
+  id: string
+  user_id: string
+  email_subject?: string
+  email_from?: string
+  email_date?: string
+  raw_content?: string
+  parsed_rfq?: ParsedRFQ
+  gmail_msg_id?: string
+  status: EmailLogStatus
+  rfq_id?: string
+  created_at: string
+}
+
+export interface RFQConfirm {
+  product_name?: string
+  material?: string
+  processes?: string
+  quantity?: number
+  notes?: string
+}
