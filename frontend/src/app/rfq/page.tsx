@@ -164,6 +164,12 @@ export default function RFQPage() {
       if (data.material)     params.set('material', data.material)
       if (data.quantity)     params.set('quantity', String(data.quantity))
       if (data.processes)    params.set('processes', data.processes)
+      // 尺寸：從 draftLogs 取得
+      const logData = draftLogs.find(l => l.id === logId)
+      const p = logData?.parsed_rfq
+      if (p?.length_mm) params.set('length_mm', String(p.length_mm))
+      if (p?.width_mm)  params.set('width_mm',  String(p.width_mm))
+      if (p?.height_mm) params.set('height_mm', String(p.height_mm))
       router.push(`/quote?${params.toString()}`)
     } catch (e: any) {
       showToast(e?.detail ?? '建立 RFQ 失敗')

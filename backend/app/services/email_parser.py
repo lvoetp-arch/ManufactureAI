@@ -102,6 +102,18 @@ async def parse_email_with_gemini(subject: str, body: str) -> dict:
         if result.get("product_name"):
             result["product_name"] = _clean_product_name(result["product_name"])
 
+        # 後處理：尺寸字串解析成三個數字
+        dims_str = result.get("dimensions", "")
+        if dims_str:
+            dm = re.search(
+                r'(\d+(?:\.\d+)?)\s*[xX×*\u00d7]\s*(\d+(?:\.\d+)?)\s*[xX×*\u00d7]\s*(\d+(?:\.\d+)?)',
+                dims_str
+            )
+            if dm:
+                result["length_mm"] = float(dm.group(1))
+                result["width_mm"]  = float(dm.group(2))
+                result["height_mm"] = float(dm.group(3))
+
         return result
 
     except json.JSONDecodeError:
@@ -167,13 +179,16 @@ def _fallback_parse(subject: str, body: str) -> dict:
             result["surface_finish"] = m.group(0).strip()
             break
 
-    # 尺寸萃取
+    # 尺寸萃取 + 解析成三個數字
     dim_match = re.search(
         r'(\d+(?:\.\d+)?)\s*[xX×*]\s*(\d+(?:\.\d+)?)\s*[xX×*]\s*(\d+(?:\.\d+)?)\s*(?:mm|MM|公厘)?',
         text
     )
     if dim_match:
         result["dimensions"] = f"{dim_match.group(1)} x {dim_match.group(2)} x {dim_match.group(3)} mm"
+        result["length_mm"] = float(dim_match.group(1))
+        result["width_mm"]  = float(dim_match.group(2))
+        result["height_mm"] = float(dim_match.group(3))
 
     # 品名關鍵字萃取（從內文找「品名：xxx」格式）
     name_match = re.search(r'品名[：:]\s*([^\s，,。\n]+)', text)

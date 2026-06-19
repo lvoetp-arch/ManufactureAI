@@ -37,22 +37,29 @@ export default function QuotePage() {
 
   // URL 參數帶入（從 Email RFQ 確認後跳轉過來）
   const [emailHint, setEmailHint] = useState<{
-    product_name?: string; material?: string; quantity?: number; processes?: string
+    product_name?: string; material?: string; quantity?: number; processes?: string; dimensions?: string
   } | null>(null)
 
   useEffect(() => {
-    const pn = searchParams.get('product_name')
-    const mat = searchParams.get('material')
-    const qty = searchParams.get('quantity')
+    const pn   = searchParams.get('product_name')
+    const mat  = searchParams.get('material')
+    const qty  = searchParams.get('quantity')
     const proc = searchParams.get('processes')
-    if (pn || mat || qty || proc) {
+    const len  = searchParams.get('length_mm')
+    const wid  = searchParams.get('width_mm')
+    const hei  = searchParams.get('height_mm')
+    if (pn || mat || qty || proc || len || wid || hei) {
       if (pn)  setProductName(pn)
       if (qty) setQuantity(parseInt(qty) || 100)
+      if (len) setLengthMm(parseFloat(len))
+      if (wid) setWidthMm(parseFloat(wid))
+      if (hei) setHeightMm(parseFloat(hei))
       setEmailHint({
         product_name: pn ?? undefined,
         material:     mat ?? undefined,
         quantity:     qty ? parseInt(qty) : undefined,
         processes:    proc ?? undefined,
+        dimensions:   (len && wid && hei) ? `${len} x ${wid} x ${hei} mm` : undefined,
       })
     }
   }, [searchParams])
@@ -164,6 +171,7 @@ export default function QuotePage() {
                     {emailHint.material     && <span>材質參考：{emailHint.material}</span>}
                     {emailHint.quantity     && <span>數量：{emailHint.quantity}</span>}
                     {emailHint.processes    && <span>加工：{emailHint.processes}</span>}
+                    {emailHint.dimensions   && <span>尺寸：{emailHint.dimensions}（已帶入）</span>}
                   </div>
                 </div>
               )}

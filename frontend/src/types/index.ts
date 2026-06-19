@@ -336,6 +336,9 @@ export interface ParsedRFQ {
   surface_finish?: string
   dimensions?: string
   notes?: string
+  length_mm?: number
+  width_mm?: number
+  height_mm?: number
 }
 
 export interface EmailLog {
