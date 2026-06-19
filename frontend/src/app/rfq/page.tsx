@@ -158,6 +158,13 @@ export default function RFQPage() {
       showToast(result.message)
       setConfirmLog(null)
       await loadAll()
+      // 確認建立後跳到 AI 報價頁面，帶入已知參數
+      const params = new URLSearchParams()
+      if (data.product_name) params.set('product_name', data.product_name)
+      if (data.material)     params.set('material', data.material)
+      if (data.quantity)     params.set('quantity', String(data.quantity))
+      if (data.processes)    params.set('processes', data.processes)
+      router.push(`/quote?${params.toString()}`)
     } catch (e: any) {
       showToast(e?.detail ?? '建立 RFQ 失敗')
     }

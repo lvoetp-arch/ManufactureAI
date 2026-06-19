@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, FormEvent } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { useAuth } from '@/lib/useAuth'
 import { quoteAPI, optionsAPI } from '@/lib/api'
 import TopNav from '@/components/TopNav'
@@ -8,6 +9,7 @@ import type { QuoteResponse, MaterialOption, ProcessOption, FinishOption, APIErr
 
 export default function QuotePage() {
   const { user, loading } = useAuth()
+  const searchParams = useSearchParams()
 
   // 選單資料
   const [materials, setMaterials] = useState<MaterialOption[]>([])
@@ -32,6 +34,28 @@ export default function QuotePage() {
   const [result, setResult]         = useState<QuoteResponse | null>(null)
   const [quoting, setQuoting]       = useState(false)
   const [quoteError, setQuoteError] = useState('')
+
+  // URL 參數帶入（從 Email RFQ 確認後跳轉過來）
+  const [emailHint, setEmailHint] = useState<{
+    product_name?: string; material?: string; quantity?: number; processes?: string
+  } | null>(null)
+
+  useEffect(() => {
+    const pn = searchParams.get('product_name')
+    const mat = searchParams.get('material')
+    const qty = searchParams.get('quantity')
+    const proc = searchParams.get('processes')
+    if (pn || mat || qty || proc) {
+      if (pn)  setProductName(pn)
+      if (qty) setQuantity(parseInt(qty) || 100)
+      setEmailHint({
+        product_name: pn ?? undefined,
+        material:     mat ?? undefined,
+        quantity:     qty ? parseInt(qty) : undefined,
+        processes:    proc ?? undefined,
+      })
+    }
+  }, [searchParams])
 
   // 載入材質清單
   useEffect(() => {
