@@ -339,6 +339,40 @@ export interface ParsedRFQ {
   length_mm?: number
   width_mm?: number
   height_mm?: number
+  diameter_mm?: number
+  volume_mm3?: number
+  hole_count?: number
+  tolerance_class?: string
+  surface_roughness?: string
+  complexity?: string
+  drawing_analysis?: Record<string, unknown>
+}
+
+export interface AttachmentAnalysis {
+  // STEP 分析
+  dimensions_mm?: { length?: number; width?: number; height?: number; diameter?: number }
+  volume_mm3?: number
+  hole_count?: number
+  parsed_by?: string
+  // 圖紙分析
+  part_type?: string
+  material_hint?: string
+  key_features?: string[]
+  tolerance_class?: string
+  surface_roughness?: string
+  estimated_processes?: string[]
+  complexity?: string
+  notes?: string
+  error?: string
+  raw_analysis?: string
+}
+
+export interface EmailAttachment {
+  filename: string
+  type: 'image' | 'pdf' | 'step' | 'unknown'
+  size: number
+  url: string | null
+  analysis: AttachmentAnalysis
 }
 
 export interface EmailLog {
@@ -352,6 +386,7 @@ export interface EmailLog {
   gmail_msg_id?: string
   status: EmailLogStatus
   rfq_id?: string
+  attachments?: EmailAttachment[]
   created_at: string
 }
 

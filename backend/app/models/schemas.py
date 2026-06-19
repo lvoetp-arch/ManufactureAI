@@ -276,6 +276,7 @@ class EmailLogResponse(BaseModel):
     gmail_msg_id: Optional[str] = None
     status: str = '收到'
     rfq_id: Optional[str] = None
+    attachments: Optional[List[dict]] = []   # [{filename, type, size, url, analysis}]
     created_at: Optional[datetime] = None
 
 

@@ -423,7 +423,7 @@ export const emailAPI = {
   },
 
   /** 手動觸發收信 */
-  async syncEmails(): Promise<{ new_emails: number; parsed: number; message: string }> {
+  async syncEmails(): Promise<{ new_emails: number; parsed: number; attachments: number; message: string }> {
     return apiFetch('/api/email/sync', { method: 'POST' }, true)
   },
 
