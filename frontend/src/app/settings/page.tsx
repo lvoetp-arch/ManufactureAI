@@ -43,14 +43,14 @@ function AttachmentSection({ attachments }: { attachments: EmailAttachment[] }) 
     <div className="border border-purple-500/30 rounded-xl overflow-hidden">
       <div className="bg-purple-500/10 px-4 py-2">
         <span className="text-purple-300 text-xs font-semibold">
-          附件（{attachments.length} 個）— AI 已分析
+          附件（{attachments.length} 個）— AI 已分析，報價時自動帶入
         </span>
       </div>
       <div className="divide-y divide-steel-700">
         {attachments.map((att, i) => {
           const a = att.analysis || {}
           const dims = (a.dimensions_mm as Record<string, number>) || {}
-          const hasAnalysis = !a.error && Object.keys(a).length > 0
+          const hasAnalysis = !a.error && !(a as any).skipped && Object.keys(a).length > 0
 
           return (
             <div key={i} className="px-4 py-3">
@@ -116,6 +116,10 @@ function AttachmentSection({ attachments }: { attachments: EmailAttachment[] }) 
                 </div>
               )}
 
+              {/* Gemini 暫時跳過的提示 */}
+              {(a as any).skipped && (
+                <p className="mt-1 text-xs text-amber-400">⚠️ {(a as any).reason}</p>
+              )}
               {(a.error as string) && (
                 <p className="mt-1 text-xs text-red-400">AI 分析失敗：{a.error as string}</p>
               )}
@@ -147,6 +151,8 @@ function ConfirmModal({ log, onClose, onConfirm }: ConfirmModalProps) {
     notes:        p.notes ?? '',
   })
   const [loading, setLoading] = useState(false)
+
+  const hasAttachments = (log.attachments?.length ?? 0) > 0
 
   async function handleSubmit() {
     setLoading(true)
@@ -180,9 +186,14 @@ function ConfirmModal({ log, onClose, onConfirm }: ConfirmModalProps) {
             </div>
           )}
 
-          {/* 附件區塊 */}
-          {log.attachments && log.attachments.length > 0 && (
-            <AttachmentSection attachments={log.attachments} />
+          {/* 附件區塊（有附件時顯示自動帶入提示） */}
+          {hasAttachments && (
+            <>
+              <div className="bg-green-500/10 border border-green-500/30 rounded-xl px-4 py-2.5 text-xs text-green-300">
+                ✅ 此信件含 {log.attachments!.length} 個附件，確認後進入報價頁時將<strong className="text-green-200">自動帶入</strong>，無需手動上傳
+              </div>
+              <AttachmentSection attachments={log.attachments!} />
+            </>
           )}
 
           {/* 表單欄位 */}
@@ -275,14 +286,14 @@ export default function SettingsPage() {
       showToast('Gmail 綁定成功！')
       window.history.replaceState({}, '', '/settings')
     } else if (params.get('error')) {
-      showToast('Gmail 綁定失敗，請重試', true)
+      showToast('Gmail 綁定失敗，請重試')
       window.history.replaceState({}, '', '/settings')
     }
 
     loadData()
   }, [])
 
-  function showToast(msg: string, isError = false) {
+  function showToast(msg: string) {
     setToast(msg)
     setTimeout(() => setToast(''), 3000)
   }
@@ -333,19 +344,24 @@ export default function SettingsPage() {
       showToast(result.message)
       setConfirmLog(null)
       await loadData()
-      // 確認建立後跳到 AI 報價頁面，帶入已知參數
+
+      // ★ 確認建立後跳到 AI 報價頁面
+      // 帶入 email_log_id，後端直接從 Storage 抓附件（不走前端 file input）
       const params = new URLSearchParams()
       if (data.product_name) params.set('product_name', data.product_name)
       if (data.material)     params.set('material', data.material)
       if (data.quantity)     params.set('quantity', String(data.quantity))
       if (data.processes)    params.set('processes', data.processes)
+
+      // 尺寸從 parsed_rfq 帶入
       const logData = logs.find(l => l.id === logId)
       const p = logData?.parsed_rfq
       if (p?.length_mm)      params.set('length_mm', String(p.length_mm))
       if (p?.width_mm)       params.set('width_mm',  String(p.width_mm))
       if (p?.height_mm)      params.set('height_mm', String(p.height_mm))
       if (p?.surface_finish) params.set('surface_finish', p.surface_finish)
-      // 圖紙 AI 分析的建議製程（若信件內文沒有寫加工方式，候這個）
+
+      // 圖紙 AI 建議製程（若信件內文沒有寫加工方式）
       if (!data.processes && p?.drawing_analysis) {
         const da = p.drawing_analysis as Record<string, unknown>
         const est = da?.estimated_processes
@@ -353,10 +369,16 @@ export default function SettingsPage() {
           params.set('processes', (est as string[]).join(', '))
         }
       }
+
+      // ★ 帶入 email_log_id，讓報價頁後端自動抓附件
+      params.set('email_log_id', logId)
+      const hasAtt = (logData?.attachments?.length ?? 0) > 0
+      if (hasAtt) params.set('has_attachments', 'true')
+
       router.push(`/quote?${params.toString()}`)
     } catch (e: unknown) {
       const err = e as { detail?: string }
-      showToast(err?.detail ?? '建立 RFQ 失敗', true)
+      showToast(err?.detail ?? '建立 RFQ 失敗')
     }
   }
 

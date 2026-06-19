@@ -1,3 +1,11 @@
+"""
+quote.py — AI 報價端點
+
+新增功能（Session 14）：
+  - 支援 email_log_id 參數：後端直接從 Supabase Storage 抓圖紙/STEP
+    不再依賴前端塞 Storage URL 進 file input（瀏覽器安全限制無法做到）
+  - 503 retry 已有，確認覆蓋 google.api_core 與一般 Exception
+"""
 import json
 import os
 import re
@@ -11,6 +19,7 @@ from jose import JWTError, jwt
 
 from app.core.config import settings
 from app.core.database import supabase
+from app.services.attachment_handler import get_storage_bytes
 
 router = APIRouter(prefix="/api/quote", tags=["Quote"])
 security = HTTPBearer(auto_error=False)
@@ -126,6 +135,87 @@ def _parse_step_bbox_fallback(step_path: str) -> Optional[dict]:
     }
 
 
+# ── 從 email_log 取附件 bytes ──────────────────────────────────────────────────
+
+def _load_attachments_from_email_log(email_log_id: str, user_id: str) -> dict:
+    """
+    根據 email_log_id 從 DB 找出附件清單，
+    從 Supabase Storage 下載 bytes，回傳：
+    {
+      "drawing_bytes": bytes | None,
+      "drawing_mime": str,
+      "drawing_filename": str | None,
+      "step_bytes": bytes | None,
+      "step_filename": str | None,
+    }
+    """
+    result_data = {
+        "drawing_bytes":   None,
+        "drawing_mime":    "image/jpeg",
+        "drawing_filename": None,
+        "step_bytes":      None,
+        "step_filename":   None,
+    }
+
+    try:
+        log_result = (
+            supabase.table("email_logs")
+            .select("attachments")
+            .eq("id", email_log_id)
+            .eq("user_id", user_id)
+            .execute()
+        )
+        if not log_result.data:
+            return result_data
+
+        attachments = log_result.data[0].get("attachments") or []
+        print(f"[quote] Loading {len(attachments)} attachments from email_log {email_log_id[:8]}")
+
+        for att in attachments:
+            att_type = att.get("type")
+            filename = att.get("filename", "")
+            storage_path = att.get("storage_path")
+
+            if not storage_path:
+                # 舊格式（Session 13）沒有 storage_path，嘗試從 url 重建
+                url = att.get("url", "")
+                # storage_path 格式：user_id/email_log_id/filename
+                # 從 url 中無法可靠重建，嘗試用 user_id/log_id/filename 組合
+                if filename and user_id and email_log_id:
+                    storage_path = f"{user_id}/{email_log_id}/{filename}"
+
+            if not storage_path:
+                continue
+
+            # 圖紙（優先取第一個 image/pdf）
+            if att_type in ("image", "pdf") and result_data["drawing_bytes"] is None:
+                file_bytes = get_storage_bytes(storage_path)
+                if file_bytes:
+                    result_data["drawing_bytes"] = file_bytes
+                    result_data["drawing_filename"] = filename
+                    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+                    if ext == "pdf":
+                        result_data["drawing_mime"] = "application/pdf"
+                    elif ext == "png":
+                        result_data["drawing_mime"] = "image/png"
+                    else:
+                        result_data["drawing_mime"] = "image/jpeg"
+                    print(f"[quote] Loaded drawing: {filename} ({len(file_bytes)} bytes)")
+
+            # STEP（取第一個）
+            elif att_type == "step" and result_data["step_bytes"] is None:
+                file_bytes = get_storage_bytes(storage_path)
+                if file_bytes:
+                    result_data["step_bytes"] = file_bytes
+                    result_data["step_filename"] = filename
+                    print(f"[quote] Loaded STEP: {filename} ({len(file_bytes)} bytes)")
+
+    except Exception as e:
+        print(f"[quote] Failed to load attachments from email_log: {e}")
+
+    return result_data
+
+
 # ── 主要端點 ────────────────────────────────────────────────────────────────
 
 @router.post("")
@@ -139,6 +229,7 @@ async def get_quote(
     width_mm: float = Form(0),
     height_mm: float = Form(0),
     shape_factor: float = Form(1.0),
+    email_log_id: Optional[str] = Form(None),   # ★ 新增：從 email_log 抓附件
     drawing: Optional[UploadFile] = File(None),
     step_file: Optional[UploadFile] = File(None),
     current_user: Optional[dict] = Depends(get_current_user_optional),
@@ -166,15 +257,43 @@ async def get_quote(
     difficulty = max((c["difficulty"] for c in caps), default=1.0)
     cap_notes = "、".join(c["note"] for c in caps) if caps else "無特殊注意事項"
 
+    # ── 附件準備（email_log 後端直接抓 > 前端上傳）──
+    drawing_bytes = None
+    drawing_mime = "image/jpeg"
+    step_bytes_data = None
+    attachment_source = "none"
+
+    # ① 若有 email_log_id，後端直接從 Storage 抓
+    if email_log_id and current_user:
+        loaded = _load_attachments_from_email_log(email_log_id, current_user["id"])
+        if loaded["drawing_bytes"]:
+            drawing_bytes = loaded["drawing_bytes"]
+            drawing_mime  = loaded["drawing_mime"]
+            attachment_source = f"email_log:{email_log_id[:8]}"
+        if loaded["step_bytes"]:
+            step_bytes_data = loaded["step_bytes"]
+            attachment_source = f"email_log:{email_log_id[:8]}"
+
+    # ② 前端上傳的附件（優先度低於 email_log，但若有則覆蓋）
+    if drawing:
+        drawing_bytes = await drawing.read()
+        ext = (drawing.filename or "").lower().split(".")[-1]
+        drawing_mime = "application/pdf" if ext == "pdf" else "image/jpeg"
+        attachment_source = "upload"
+
+    if step_file:
+        step_bytes_data = await step_file.read()
+        attachment_source = "upload"
+
     # ── STEP 解析 ──
     step_info: Optional[dict] = None
-    tmp_path: Optional[str] = None
-    if step_file:
-        step_bytes = await step_file.read()
+    if step_bytes_data:
+        step_filename = (step_file.filename if step_file else None) or "model.step"
+        suffix = "." + step_filename.split(".")[-1] if "." in step_filename else ".step"
+        tmp_path = None
         try:
-            suffix = "." + (step_file.filename or "model.step").split(".")[-1]
             with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-                tmp.write(step_bytes)
+                tmp.write(step_bytes_data)
                 tmp_path = tmp.name
             step_info = parse_step_with_cadquery(tmp_path)
         except Exception:
@@ -231,16 +350,7 @@ async def get_quote(
     fin_unit_sum = sum(float(f["unit_cost"]) for f in fins)
     mat_desc = mat.get("desc", mat.get("description", ""))
 
-    # ── 圖紙 ──
-    drawing_bytes = None
-    drawing_mime = "image/jpeg"
-    if drawing:
-        drawing_bytes = await drawing.read()
-        ext = (drawing.filename or "").lower().split(".")[-1]
-        drawing_mime = "application/pdf" if ext == "pdf" else "image/jpeg"
-
     # ── 組 Prompt 各段 ──
-    # STEP 段
     step_section = ""
     if step_info:
         holes_lines = ""
@@ -259,7 +369,6 @@ async def get_quote(
             + holes_lines + "\n"
         )
 
-    # 重量段
     if has_dim_info:
         dim_line = str(round(weight_g, 1)) + " g（體積 " + str(round(vol_cm3, 2)) + " cm3，來源：" + dim_source + "）"
     elif drawing_bytes:
@@ -267,17 +376,16 @@ async def get_quote(
     else:
         dim_line = "無尺寸且無圖紙，原料費無法計算"
 
-    # 模具段
     if has_tooling:
         tooling_line = "（請依下列要素估算）1.模具外形尺寸（零件各+20%） 2.估算模具重量與鋼材費 3.模穴數 4.滑塊/拆模複雜度加成 5.給出模具費範圍NT$，括號內列：模具尺寸/模穴數/估算重量"
     else:
         tooling_line = "無（此製程不需模具）"
 
-    # 圖紙分析段
     drawing_section = ""
     if drawing_bytes:
+        src_note = f"（來源：{attachment_source}）" if attachment_source != "none" else ""
         drawing_section = (
-            "\n【圖紙分析】\n"
+            f"\n【圖紙分析{src_note}】\n"
             "請從圖紙讀取幾何與標注，條列以下4點：\n"
             "1. 材料利用率：估計成品佔毛料百分比\n"
             "2. 公差與幾何風險：需特別注意的尺寸公差、形位公差或特殊幾何\n"
@@ -285,7 +393,6 @@ async def get_quote(
             "4. 孔位孔徑：列出圖紙中所有孔的孔徑與深度（如有螺紋請標明）"
         )
 
-    # 3D 檔分析段
     step_analysis_section = ""
     if step_info:
         step_analysis_section = (
@@ -335,16 +442,17 @@ async def get_quote(
         + step_analysis_section
     )
 
-    # ── 呼叫 Gemini ──
+    # ── 呼叫 Gemini（含 503 retry）──
     if not settings.GEMINI_API_KEY:
         ai_text = "（GEMINI_API_KEY 未設定）"
     else:
         try:
-            from google import genai
+            from google import genai as gai
             from google.genai import types as gtypes
 
-            client = genai.Client(api_key=settings.GEMINI_API_KEY)
+            client = gai.Client(api_key=settings.GEMINI_API_KEY)
             ai_text = ""
+            last_err = None
             for attempt in range(3):
                 try:
                     contents: list = [prompt]
@@ -358,11 +466,22 @@ async def get_quote(
                     )
                     ai_text = response.text
                     break
-                except Exception:
-                    if attempt < 2:
-                        time.sleep(5)
+                except Exception as ex:
+                    last_err = str(ex)
+                    is_retryable = ("503" in last_err or "overloaded" in last_err.lower()
+                                    or "unavailable" in last_err.lower() or "429" in last_err)
+                    if is_retryable and attempt < 2:
+                        wait = 5 * (attempt + 1)
+                        print(f"[quote] Gemini retry {attempt+1}/3 in {wait}s: {last_err[:80]}")
+                        time.sleep(wait)
+                    else:
+                        break
+
             if not ai_text:
-                raise HTTPException(status_code=502, detail="AI 服務暫時無法使用")
+                # 503 fallback：不完全失敗，只是沒有 AI 文字分析
+                print(f"[quote] Gemini failed after retries: {last_err}")
+                ai_text = f"⚠️ AI 分析暫時不可用（{last_err[:60]}），以下為系統估算結果。"
+
         except ImportError:
             ai_text = "（google-genai 套件未安裝，請執行 pip install google-genai）"
 
@@ -388,8 +507,7 @@ async def get_quote(
     # ── 報價完成後自動存進 rfq_inbox + quotes ──
     if current_user:
         try:
-            # 1. 存 rfq_inbox
-            rfq_result = supabase.table("rfq_inbox").insert({
+            rfq_record = {
                 "user_id":      current_user["id"],
                 "product_name": product_name,
                 "material":     mat["name"],
@@ -398,9 +516,12 @@ async def get_quote(
                 "status":       "已報價",
                 "unit_price":   round(unit_cost, 1),
                 "total_price":  round(estimated),
-            }).execute()
+            }
+            if email_log_id:
+                rfq_record["email_log_id"] = email_log_id
 
-            # 2. 存 quotes（連結到剛創建的 rfq）
+            rfq_result = supabase.table("rfq_inbox").insert(rfq_record).execute()
+
             if rfq_result.data:
                 rfq_id = rfq_result.data[0]["id"]
                 supabase.table("quotes").insert({
@@ -422,27 +543,29 @@ async def get_quote(
                         "tooling_high":     tooling_high,
                         "difficulty":       difficulty,
                         "cap_note":         cap_notes,
+                        "attachment_source": attachment_source,
                     }, ensure_ascii=False),
                 }).execute()
-        except Exception:
-            pass  # 儲存失敗不影響報價結果回傳  # 儲存失敗不影響報價結果回傳
+        except Exception as save_err:
+            print(f"[quote] Save to DB failed (non-fatal): {save_err}")
 
     return {
-        "product_name": product_name,
-        "material": mat["name"],
-        "processes": proc_names,
-        "finishes": fin_names,
-        "quantity": quantity,
-        "weight_g": round(weight_g, 1),
-        "mat_cost": round(mat_cost),
-        "estimated_cost": round(estimated),
-        "unit_cost": round(unit_cost, 1),
-        "tooling_low": tooling_low,
-        "tooling_high": tooling_high,
-        "has_tooling": has_tooling,
-        "difficulty": difficulty,
-        "cap_note": cap_notes,
-        "dim_source": dim_source,
-        "step_parsed": step_info,
-        "ai_output": sections,
+        "product_name":     product_name,
+        "material":         mat["name"],
+        "processes":        proc_names,
+        "finishes":         fin_names,
+        "quantity":         quantity,
+        "weight_g":         round(weight_g, 1),
+        "mat_cost":         round(mat_cost),
+        "estimated_cost":   round(estimated),
+        "unit_cost":        round(unit_cost, 1),
+        "tooling_low":      tooling_low,
+        "tooling_high":     tooling_high,
+        "has_tooling":      has_tooling,
+        "difficulty":       difficulty,
+        "cap_note":         cap_notes,
+        "dim_source":       dim_source,
+        "step_parsed":      step_info,
+        "attachment_source": attachment_source,
+        "ai_output":        sections,
     }

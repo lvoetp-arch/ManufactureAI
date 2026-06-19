@@ -31,6 +31,10 @@ function QuotePageInner() {
   const fileRef = useRef<HTMLInputElement>(null)
   const stepRef = useRef<HTMLInputElement>(null)
 
+  // email_log_id（從 Email RFQ 確認後跳轉帶入，後端直接從 Storage 抓附件）
+  const [emailLogId, setEmailLogId] = useState<string | null>(null)
+  const [hasEmailAttachments, setHasEmailAttachments] = useState(false)
+
   // 結果
   const [result, setResult]         = useState<QuoteResponse | null>(null)
   const [quoting, setQuoting]       = useState(false)
@@ -38,29 +42,37 @@ function QuotePageInner() {
 
   // URL 參數帶入（從 Email RFQ 確認後跳轉過來）
   const [emailHint, setEmailHint] = useState<{
-    product_name?: string; material?: string; quantity?: number; processes?: string; dimensions?: string
+    product_name?: string; material?: string; quantity?: number; processes?: string; dimensions?: string; hasAttachments?: boolean
   } | null>(null)
 
   useEffect(() => {
-    const pn   = searchParams.get('product_name')
-    const mat  = searchParams.get('material')
-    const qty  = searchParams.get('quantity')
-    const proc = searchParams.get('processes')
-    const len  = searchParams.get('length_mm')
-    const wid  = searchParams.get('width_mm')
-    const hei  = searchParams.get('height_mm')
-    if (pn || mat || qty || proc || len || wid || hei) {
+    const pn    = searchParams.get('product_name')
+    const mat   = searchParams.get('material')
+    const qty   = searchParams.get('quantity')
+    const proc  = searchParams.get('processes')
+    const len   = searchParams.get('length_mm')
+    const wid   = searchParams.get('width_mm')
+    const hei   = searchParams.get('height_mm')
+    const logId = searchParams.get('email_log_id')      // ★ 新增
+    const hasAtt = searchParams.get('has_attachments')  // ★ 新增
+
+    if (pn || mat || qty || proc || len || wid || hei || logId) {
       if (pn)  setProductName(pn)
       if (qty) setQuantity(parseInt(qty) || 100)
       if (len) setLengthMm(parseFloat(len))
       if (wid) setWidthMm(parseFloat(wid))
       if (hei) setHeightMm(parseFloat(hei))
+      if (logId) {
+        setEmailLogId(logId)
+        setHasEmailAttachments(hasAtt === 'true')
+      }
       setEmailHint({
-        product_name: pn ?? undefined,
-        material:     mat ?? undefined,
-        quantity:     qty ? parseInt(qty) : undefined,
-        processes:    proc ?? undefined,
-        dimensions:   (len && wid && hei) ? `${len} x ${wid} x ${hei} mm` : undefined,
+        product_name:   pn ?? undefined,
+        material:       mat ?? undefined,
+        quantity:       qty ? parseInt(qty) : undefined,
+        processes:      proc ?? undefined,
+        dimensions:     (len && wid && hei) ? `${len} x ${wid} x ${hei} mm` : undefined,
+        hasAttachments: hasAtt === 'true',
       })
     }
   }, [searchParams])
@@ -69,7 +81,7 @@ function QuotePageInner() {
   useEffect(() => {
     if (!materials.length) return
     const mat = searchParams.get('material')
-    if (!mat || materialId) return  // 已有選擇就不覆蓋
+    if (!mat || materialId) return
     const normalized = mat.toLowerCase().replace(/[\s-_]/g, '')
     const matched = materials.find(m => {
       const n = m.name.toLowerCase().replace(/[\s-_]/g, '')
@@ -82,7 +94,7 @@ function QuotePageInner() {
   useEffect(() => {
     if (!processes.length) return
     const proc = searchParams.get('processes')
-    if (!proc || processIds.length) return  // 已有選擇就不覆蓋
+    if (!proc || processIds.length) return
     const keywords = proc.toLowerCase().split(/[,，、\s]+/).filter(Boolean)
     const matched = processes
       .filter(p => keywords.some(k => p.name.toLowerCase().includes(k) || k.includes(p.name.toLowerCase())))
@@ -148,6 +160,7 @@ function QuotePageInner() {
     setQuoting(true)
 
     try {
+      // ★ 傳入 emailLogId，後端會自動從 Storage 抓附件
       const data = await quoteAPI.generate(
         {
           product_name: productName,
@@ -161,6 +174,7 @@ function QuotePageInner() {
         },
         drawing ?? undefined,
         stepFile ?? undefined,
+        emailLogId ?? undefined,   // ★
       )
       setResult(data)
     } catch (err: unknown) {
@@ -211,7 +225,15 @@ function QuotePageInner() {
                     {emailHint.processes    && <span>加工：{emailHint.processes}</span>}
                     {emailHint.dimensions   && <span>尺寸：{emailHint.dimensions}（已帶入）</span>}
                   </div>
-                  <p className="text-amber-500 text-xs mt-2">⚠️ 圖紙及 3D 檔無法自動帶入，如信件含附件請手動上傳</p>
+                  {/* ★ 附件自動帶入提示 */}
+                  {emailHint.hasAttachments && emailLogId ? (
+                    <div className="mt-2 flex items-center gap-1.5 text-xs text-green-700 bg-green-50 border border-green-200 rounded-lg px-2.5 py-1.5">
+                      <span>✅</span>
+                      <span>圖紙 / 3D 檔已由後端自動帶入（無需手動上傳）</span>
+                    </div>
+                  ) : (
+                    <p className="text-amber-500 text-xs mt-2">⚠️ 如信件含圖紙或 3D 檔附件請手動上傳</p>
+                  )}
                 </div>
               )}
 
@@ -369,7 +391,7 @@ function QuotePageInner() {
                 </div>
               </div>
 
-              {/* 附件上傳 */}
+              {/* 附件上傳（若已有 email 附件則顯示提示，仍允許手動補傳覆蓋） */}
               <div className="grid grid-cols-2 gap-3">
                 {/* 圖紙 */}
                 <div>
@@ -378,7 +400,11 @@ function QuotePageInner() {
                     <span className="text-steel-400 font-normal ml-1">（JPG / PNG / PDF）</span>
                   </label>
                   <div
-                    className="border-2 border-dashed border-steel-200 rounded-lg p-3 text-center cursor-pointer hover:border-amber-400 transition-colors min-h-[72px] flex flex-col items-center justify-center"
+                    className={`border-2 border-dashed rounded-lg p-3 text-center cursor-pointer transition-colors min-h-[72px] flex flex-col items-center justify-center ${
+                      hasEmailAttachments && !drawing
+                        ? 'border-green-300 bg-green-50'
+                        : 'border-steel-200 hover:border-amber-400'
+                    }`}
                     onClick={() => fileRef.current?.click()}
                   >
                     {drawing ? (
@@ -395,6 +421,12 @@ function QuotePageInner() {
                         >
                           移除
                         </button>
+                      </>
+                    ) : hasEmailAttachments ? (
+                      <>
+                        <p className="text-lg">✅</p>
+                        <p className="text-xs text-green-600 mt-0.5 font-medium">已自動帶入</p>
+                        <p className="text-xs text-steel-400">點擊可覆蓋上傳</p>
                       </>
                     ) : (
                       <>
@@ -420,7 +452,11 @@ function QuotePageInner() {
                     <span className="text-steel-400 font-normal ml-1">（STEP / STP）</span>
                   </label>
                   <div
-                    className="border-2 border-dashed border-steel-200 rounded-lg p-3 text-center cursor-pointer hover:border-blue-400 transition-colors min-h-[72px] flex flex-col items-center justify-center"
+                    className={`border-2 border-dashed rounded-lg p-3 text-center cursor-pointer transition-colors min-h-[72px] flex flex-col items-center justify-center ${
+                      hasEmailAttachments && !stepFile
+                        ? 'border-green-300 bg-green-50'
+                        : 'border-steel-200 hover:border-blue-400'
+                    }`}
                     onClick={() => stepRef.current?.click()}
                   >
                     {stepFile ? (
@@ -437,6 +473,12 @@ function QuotePageInner() {
                         >
                           移除
                         </button>
+                      </>
+                    ) : hasEmailAttachments ? (
+                      <>
+                        <p className="text-lg">✅</p>
+                        <p className="text-xs text-green-600 mt-0.5 font-medium">已自動帶入</p>
+                        <p className="text-xs text-steel-400">點擊可覆蓋上傳</p>
                       </>
                     ) : (
                       <>
@@ -489,11 +531,21 @@ function QuotePageInner() {
                 <span className="spinner w-8 h-8 mb-4" />
                 <p className="font-medium">Gemini 2.5 Flash 分析中…</p>
                 <p className="text-sm mt-1 text-steel-400">通常需要 5–15 秒</p>
+                {emailLogId && (
+                  <p className="text-xs text-green-600 mt-2">📎 正在讀取 Email 附件進行分析</p>
+                )}
               </div>
             )}
 
             {result && (
               <div className="space-y-4">
+
+                {/* ── 附件來源說明 ── */}
+                {(result as any).attachment_source && (result as any).attachment_source !== 'none' && (
+                  <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-2 text-xs text-green-700">
+                    📎 附件來源：{(result as any).attachment_source === 'upload' ? '手動上傳' : `Email 附件（${(result as any).attachment_source}）`}
+                  </div>
+                )}
 
                 {/* ── 主要輸出卡片 ── */}
                 <div className="card p-6 border-l-4 border-amber-400">
@@ -538,7 +590,7 @@ function QuotePageInner() {
                     </div>
                   </div>
 
-                  {/* 模具費─两種來源都顯示 */}
+                  {/* 模具費 */}
                   {result.has_tooling && (
                     <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs space-y-1">
                       <p className="font-semibold text-amber-800">🔧 模具費（另計，不含在上述總價內）</p>
