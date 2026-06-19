@@ -181,10 +181,10 @@ export default function DashboardPage() {
                         <td className="px-6 py-4 font-medium text-steel-900">
                           {getName(rfq)}
                         </td>
-                        <td className="px-6 py-4 text-steel-600">{rfq.material}</td>
+                        <td className="px-6 py-4 text-steel-600">{rfq.material || '—'}</td>
                         <td className="px-6 py-4 text-steel-600">{getProcess(rfq)}</td>
                         <td className="px-6 py-4 text-steel-600">
-                          {rfq.quantity.toLocaleString()}
+                          {rfq.quantity != null ? rfq.quantity.toLocaleString() : '—'}
                         </td>
                         <td className="px-6 py-4 text-steel-600">
                           {rfq.unit_price ? `NT$ ${rfq.unit_price.toLocaleString()}` : '—'}
@@ -227,11 +227,13 @@ export default function DashboardPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="bg-steel-50 rounded-lg p-3">
                   <p className="text-xs text-steel-400">材質</p>
-                  <p className="font-medium text-steel-800 mt-0.5">{selected.material}</p>
+                  <p className="font-medium text-steel-800 mt-0.5">{selected.material || '—'}</p>
                 </div>
                 <div className="bg-steel-50 rounded-lg p-3">
                   <p className="text-xs text-steel-400">數量</p>
-                  <p className="font-medium text-steel-800 mt-0.5">{selected.quantity ? selected.quantity.toLocaleString() : '—'} 件</p>
+                  <p className="font-medium text-steel-800 mt-0.5">
+                    {selected.quantity != null ? selected.quantity.toLocaleString() : '—'} 件
+                  </p>
                 </div>
               </div>
 
