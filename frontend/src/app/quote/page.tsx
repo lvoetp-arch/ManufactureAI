@@ -155,6 +155,19 @@ export default function QuotePage() {
 
             <form onSubmit={handleSubmit} className="space-y-4">
 
+              {/* Email RFQ 帶入提示卡片 */}
+              {emailHint && (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                  <p className="text-amber-700 text-xs font-semibold mb-2">✦ 從 Email 詢價帶入資訊，請選擇材質、製程及表面處理</p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-amber-800">
+                    {emailHint.product_name && <span>品名：{emailHint.product_name}</span>}
+                    {emailHint.material     && <span>材質參考：{emailHint.material}</span>}
+                    {emailHint.quantity     && <span>數量：{emailHint.quantity}</span>}
+                    {emailHint.processes    && <span>加工：{emailHint.processes}</span>}
+                  </div>
+                </div>
+              )}
+
               {/* 產品名稱 */}
               <div>
                 <label className="form-label" htmlFor="product_name">
