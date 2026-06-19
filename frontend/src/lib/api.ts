@@ -23,6 +23,9 @@ import type {
   Payable,
   PayableCreate,
   FinanceSummary,
+  EmailSettings,
+  EmailLog,
+  RFQConfirm,
 } from '@/types'
 
 // ─── Config ──────────────────────────────────────────────────────────────────
@@ -388,5 +391,57 @@ export const financeAPI = {
   // 現金流摘要
   async getSummary(): Promise<FinanceSummary> {
     return apiFetch<FinanceSummary>('/api/finance/summary', {}, true)
+  },
+}
+
+// ─── Email endpoints ───────────────────────────────────────────────────────────────────
+
+export const emailAPI = {
+  /** 取得目前綁定的 Gmail 設定（null = 尚未綁定） */
+  async getSettings(): Promise<EmailSettings | null> {
+    try {
+      return await apiFetch<EmailSettings>('/api/email/settings', {}, true)
+    } catch {
+      return null
+    }
+  },
+
+  /** 解除 Gmail 綁定 */
+  async deleteSettings(): Promise<void> {
+    const token = TokenStorage.get()
+    if (!token) throw new Error('UNAUTHENTICATED')
+    await fetch(`${BASE_URL}/api/email/settings`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  },
+
+  /** 取得 Gmail OAuth 授權 URL（後端會跳轉） */
+  getOAuthUrl(): string {
+    const token = TokenStorage.get() || ''
+    return `${BASE_URL}/auth/gmail?token=${token}`
+  },
+
+  /** 手動觸發收信 */
+  async syncEmails(): Promise<{ new_emails: number; parsed: number; message: string }> {
+    return apiFetch('/api/email/sync', { method: 'POST' }, true)
+  },
+
+  /** 取得信件處理記錄 */
+  async getLogs(): Promise<EmailLog[]> {
+    return apiFetch<EmailLog[]>('/api/email/logs', {}, true)
+  },
+
+  /** 人工確認信件，建立正式 RFQ */
+  async confirmLog(logId: string, data: RFQConfirm): Promise<{ message: string }> {
+    return apiFetch(`/api/email/logs/${logId}/confirm`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }, true)
+  },
+
+  /** 忽略信件 */
+  async ignoreLog(logId: string): Promise<{ message: string }> {
+    return apiFetch(`/api/email/logs/${logId}/ignore`, { method: 'POST' }, true)
   },
 }

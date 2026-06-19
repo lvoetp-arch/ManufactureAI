@@ -20,6 +20,7 @@ export default function TopNav({ user }: NavProps) {
 
   const links = [
     { href: '/dashboard',  label: '主控台' },
+    { href: '/rfq',        label: '詢價管理' },
     { href: '/quote',      label: 'AI 報價' },
     { href: '/products',   label: '品項主檔' },
     { href: '/orders',     label: '銷售訂單' },
@@ -27,6 +28,7 @@ export default function TopNav({ user }: NavProps) {
     { href: '/finance',    label: '財務' },
     { href: '/customers',  label: '客戶管理' },
     { href: '/factories',  label: '工廠資料庫' },
+    { href: '/settings',   label: '⚙ 設定' },
   ]
 
   return (

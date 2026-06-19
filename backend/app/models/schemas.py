@@ -250,3 +250,41 @@ class FinanceSummaryResponse(BaseModel):
 class MessageResponse(BaseModel):
     message: str
     success: bool = True
+
+
+# ── Email Settings ────────────────────────────────────────────────────────────
+
+class EmailSettingsResponse(BaseModel):
+    id: str
+    user_id: str
+    email_address: str
+    provider: str
+    is_active: bool
+    created_at: Optional[datetime] = None
+
+
+# ── Email Log ─────────────────────────────────────────────────────────────────
+
+class EmailLogResponse(BaseModel):
+    id: str
+    user_id: str
+    email_subject: Optional[str] = None
+    email_from: Optional[str] = None
+    email_date: Optional[datetime] = None
+    raw_content: Optional[str] = None
+    parsed_rfq: Optional[dict] = None
+    gmail_msg_id: Optional[str] = None
+    status: str = '收到'
+    rfq_id: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+
+# ── RFQ (擴充 source) ─────────────────────────────────────────────────────────
+
+class RFQConfirm(BaseModel):
+    """人工確認草稿 RFQ 時可修改欄位"""
+    product_name: Optional[str] = None
+    material: Optional[str] = None
+    processes: Optional[str] = None
+    quantity: Optional[int] = None
+    notes: Optional[str] = None
