@@ -389,7 +389,6 @@ def _merge_attachment_analysis(parsed: dict, attachments: list[dict]) -> None:
             # 儲存圖紙分析摘要供前端顯示
             parsed["drawing_analysis"] = analysis
 
-
 def _extract_body(payload: dict) -> str:
     """遞迴從 Gmail payload 提取純文字內容"""
     mime_type = payload.get("mimeType", "")

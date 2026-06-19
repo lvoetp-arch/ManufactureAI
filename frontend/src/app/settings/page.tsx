@@ -345,6 +345,14 @@ export default function SettingsPage() {
       if (p?.width_mm)       params.set('width_mm',  String(p.width_mm))
       if (p?.height_mm)      params.set('height_mm', String(p.height_mm))
       if (p?.surface_finish) params.set('surface_finish', p.surface_finish)
+      // 圖紙 AI 分析的建議製程（若信件內文沒有寫加工方式，候這個）
+      if (!data.processes && p?.drawing_analysis) {
+        const da = p.drawing_analysis as Record<string, unknown>
+        const est = da?.estimated_processes
+        if (Array.isArray(est) && est.length > 0) {
+          params.set('processes', (est as string[]).join(', '))
+        }
+      }
       router.push(`/quote?${params.toString()}`)
     } catch (e: unknown) {
       const err = e as { detail?: string }
