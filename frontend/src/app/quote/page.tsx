@@ -173,6 +173,7 @@ export default function QuotePage() {
                     {emailHint.processes    && <span>加工：{emailHint.processes}</span>}
                     {emailHint.dimensions   && <span>尺寸：{emailHint.dimensions}（已帶入）</span>}
                   </div>
+                  <p className="text-amber-500 text-xs mt-2">⚠️ 圖紙及 3D 檔無法自動帶入，如信件含附件請手動上傳</p>
                 </div>
               )}
 
