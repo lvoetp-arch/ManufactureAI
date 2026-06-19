@@ -27,18 +27,15 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
 
 def _get_chinese_font() -> str:
     """
-    取得可用的中文 TTF 字型，回傳 reportlab 字型名稱。
-    優先順序：
-      1. Windows 微軟正黑體 / 新細明體
-      2. Linux/Docker 系統字型
-      3. 動態下載 NotoSansSC（快取於 /tmp）
-      4. fallback Helvetica（無中文，但 PDF 可開）
+    取得可用的中文 TTF/OTF 字型，回傳 reportlab 字型名稱。
+    Railway (Linux) 環境：動態下載 NotoSansSC，快取於 /tmp。
     """
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
 
     FONT_NAME = "ChineseFont"
 
+    # 已註冊則直接回傳
     try:
         pdfmetrics.getFont(FONT_NAME)
         return FONT_NAME
@@ -51,33 +48,54 @@ def _get_chinese_font() -> str:
         r"C:\Windows\Fonts\msjhbd.ttc",
         r"C:\Windows\Fonts\mingliu.ttc",
         r"C:\Windows\Fonts\kaiu.ttf",
-        # Linux / Railway
+        # Linux 系統字型
         "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
         "/usr/share/fonts/truetype/arphic/uming.ttc",
-        "/tmp/NotoSansSC-Regular.ttf",
+        # 快取
+        "/tmp/NotoSansSC.ttf",
     ]
 
     for path in candidates:
         if os.path.exists(path):
             try:
                 pdfmetrics.registerFont(TTFont(FONT_NAME, path))
+                print(f"[pdf] Using font: {path}")
                 return FONT_NAME
-            except Exception:
+            except Exception as e:
+                print(f"[pdf] Font load failed {path}: {e}")
                 continue
 
+    # 動態下載（使用 OTF subset，reportlab 支援）
     try:
         import urllib.request
-        ttf_path = "/tmp/NotoSansSC-Regular.ttf"
-        url = "https://github.com/googlefonts/noto-cjk/raw/main/Sans/SubsetOTF/TC/NotoSansCJKtc-Regular.otf"
-        urllib.request.urlretrieve(url, ttf_path)
-        pdfmetrics.registerFont(TTFont(FONT_NAME, ttf_path))
-        return FONT_NAME
-    except Exception:
-        pass
+        # 用 Google Fonts API 的 Noto Sans TC subset（純 TTF，reportlab 相容）
+        urls_to_try = [
+            ("https://github.com/notofonts/noto-cjk/raw/main/Sans/SubsetOTF/TC/NotoSansCJKtc-Regular.otf", "/tmp/NotoSansSC.ttf"),
+            ("https://raw.githubusercontent.com/googlefonts/noto-cjk/main/Sans/SubsetOTF/TC/NotoSansCJKtc-Regular.otf", "/tmp/NotoSansSC.ttf"),
+        ]
+        for url, ttf_path in urls_to_try:
+            try:
+                print(f"[pdf] Downloading font from {url}")
+                urllib.request.urlretrieve(url, ttf_path)
+                pdfmetrics.registerFont(TTFont(FONT_NAME, ttf_path))
+                print(f"[pdf] Font downloaded and registered: {ttf_path}")
+                return FONT_NAME
+            except Exception as e:
+                print(f"[pdf] Download failed {url}: {e}")
+                continue
+    except Exception as e:
+        print(f"[pdf] Font download error: {e}")
 
+    print("[pdf] Fallback to Helvetica (no Chinese support)")
     return "Helvetica"
+
+
+def _is_ai_error(text: str) -> bool:
+    """判斷 AI 輸出是否為錯誤訊息（不應放進 PDF）"""
+    error_keywords = ["RESOURCE_EXHAUSTED", "429", "503", "AI 分析暫時不可用", "⚠️"]
+    return any(k in text for k in error_keywords)
 
 
 @router.get("/{quote_id}/pdf")
@@ -157,20 +175,20 @@ def _generate_quote_pdf(quote: dict, rfq: dict, user_info: dict, ai_data: dict) 
     company = user_info.get("company_name") or user_info.get("full_name") or "-"
 
     info_data = [
-        ["Quote No.",  f"QT-{quote['id'][:8].upper()}",         "Company",  company],
-        ["Product",    rfq.get("product_name") or "-",           "Date",     created_str],
-        ["Material",   rfq.get("material") or "-",               "Process",  rfq.get("processes") or "-"],
-        ["Quantity",   str(rfq.get("quantity") or "-"),          "Status",   rfq.get("status") or "-"],
+        ["Quote No.",  f"QT-{quote['id'][:8].upper()}",        "Company",  company],
+        ["Product",    rfq.get("product_name") or "-",          "Date",     created_str],
+        ["Material",   rfq.get("material") or "-",              "Process",  rfq.get("processes") or "-"],
+        ["Quantity",   str(rfq.get("quantity") or "-"),         "Status",   rfq.get("status") or "-"],
     ]
     info_table = Table(info_data, colWidths=[25 * mm, 55 * mm, 25 * mm, 55 * mm])
     info_table.setStyle(TableStyle([
-        ("FONTNAME",     (0, 0), (-1, -1), font_name),
-        ("FONTSIZE",     (0, 0), (-1, -1), 9),
-        ("TEXTCOLOR",    (0, 0), (0, -1),  colors.HexColor("#666666")),
-        ("TEXTCOLOR",    (2, 0), (2, -1),  colors.HexColor("#666666")),
-        ("TOPPADDING",   (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING",(0, 0), (-1, -1), 3),
-        ("VALIGN",       (0, 0), (-1, -1), "MIDDLE"),
+        ("FONTNAME",      (0, 0), (-1, -1), font_name),
+        ("FONTSIZE",      (0, 0), (-1, -1), 9),
+        ("TEXTCOLOR",     (0, 0), (0, -1),  colors.HexColor("#666666")),
+        ("TEXTCOLOR",     (2, 0), (2, -1),  colors.HexColor("#666666")),
+        ("TOPPADDING",    (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
     ]))
     story.append(info_table)
     story.append(Spacer(1, 6 * mm))
@@ -181,47 +199,60 @@ def _generate_quote_pdf(quote: dict, rfq: dict, user_info: dict, ai_data: dict) 
     story.append(Spacer(1, 3 * mm))
 
     price_data = [
-        ["Item",        "Amount (NT$)"],
-        ["Unit Price",  f"{quote.get('unit_price', 0):,.1f}"],
-        ["Total",       f"{quote.get('total_price', 0):,.0f}"],
+        ["Item",       "Amount (NT$)"],
+        ["Unit Price", f"{quote.get('unit_price', 0):,.1f}"],
+        ["Total",      f"{quote.get('total_price', 0):,.0f}"],
     ]
     price_table = Table(price_data, colWidths=[W * 0.5, W * 0.5])
     price_table.setStyle(TableStyle([
-        ("FONTNAME",     (0, 0), (-1, -1), font_name),
-        ("FONTSIZE",     (0, 0), (-1, -1), 10),
-        ("BACKGROUND",   (0, 0), (-1, 0),  colors.HexColor("#1a1a2e")),
-        ("TEXTCOLOR",    (0, 0), (-1, 0),  colors.white),
-        ("ALIGN",        (1, 0), (-1, -1), "RIGHT"),
-        ("ROWBACKGROUNDS",(0,1), (-1, -1), [colors.white, colors.HexColor("#f9fafb")]),
-        ("GRID",         (0, 0), (-1, -1), 0.5, colors.HexColor("#e5e7eb")),
-        ("TOPPADDING",   (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING",(0, 0), (-1, -1), 6),
-        ("LEFTPADDING",  (0, 0), (-1, -1), 8),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-        ("BACKGROUND",   (0, 2), (-1, 2),  colors.HexColor("#fff7ed")),
-        ("TEXTCOLOR",    (1, 2), (1, 2),   colors.HexColor("#b45309")),
+        ("FONTNAME",      (0, 0), (-1, -1), font_name),
+        ("FONTSIZE",      (0, 0), (-1, -1), 10),
+        ("BACKGROUND",    (0, 0), (-1, 0),  colors.HexColor("#1a1a2e")),
+        ("TEXTCOLOR",     (0, 0), (-1, 0),  colors.white),
+        ("ALIGN",         (1, 0), (-1, -1), "RIGHT"),
+        ("ROWBACKGROUNDS",(0, 1), (-1, -1), [colors.white, colors.HexColor("#f9fafb")]),
+        ("GRID",          (0, 0), (-1, -1), 0.5, colors.HexColor("#e5e7eb")),
+        ("TOPPADDING",    (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("LEFTPADDING",   (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING",  (0, 0), (-1, -1), 8),
+        ("BACKGROUND",    (0, 2), (-1, 2),  colors.HexColor("#fff7ed")),
+        ("TEXTCOLOR",     (1, 2), (1, 2),   colors.HexColor("#b45309")),
     ]))
     story.append(price_table)
     story.append(Spacer(1, 6 * mm))
 
+    # ── AI 分析段落（過濾錯誤訊息）──
     quote_range = ai_data.get("quote_range", "").strip()
-    if quote_range:
+    if quote_range and not _is_ai_error(quote_range):
         story.append(HRFlowable(width=W, thickness=0.5, color=colors.HexColor("#e5e7eb")))
         story.append(Spacer(1, 4 * mm))
         story.append(Paragraph("AI Quote Range", bold_style))
         story.append(Spacer(1, 2 * mm))
         for line in quote_range.splitlines():
-            if line.strip():
-                story.append(Paragraph(line.strip(), body_style))
+            line = line.strip().lstrip("*").strip()
+            if line:
+                story.append(Paragraph(line, body_style))
         story.append(Spacer(1, 4 * mm))
 
     process_risk = ai_data.get("process_risk", "").strip()
-    if process_risk:
+    if process_risk and not _is_ai_error(process_risk):
         story.append(Paragraph("Process Risk", bold_style))
         story.append(Spacer(1, 2 * mm))
         for line in process_risk.splitlines():
-            if line.strip():
-                story.append(Paragraph(line.strip(), body_style))
+            line = line.strip().lstrip("*").strip()
+            if line:
+                story.append(Paragraph(line, body_style))
+        story.append(Spacer(1, 4 * mm))
+
+    suggestions = ai_data.get("suggestions", "").strip()
+    if suggestions and not _is_ai_error(suggestions):
+        story.append(Paragraph("Suggestions", bold_style))
+        story.append(Spacer(1, 2 * mm))
+        for line in suggestions.splitlines():
+            line = line.strip().lstrip("*").strip()
+            if line:
+                story.append(Paragraph(line, body_style))
         story.append(Spacer(1, 4 * mm))
 
     story.append(HRFlowable(width=W, thickness=0.5, color=colors.HexColor("#e5e7eb")))
@@ -232,11 +263,11 @@ def _generate_quote_pdf(quote: dict, rfq: dict, user_info: dict, ai_data: dict) 
     sign_data = [["Quoted by:", "Reviewed by:", "Customer Confirm:"]]
     sign_table = Table(sign_data, colWidths=[W / 3, W / 3, W / 3])
     sign_table.setStyle(TableStyle([
-        ("FONTNAME",     (0, 0), (-1, -1), font_name),
-        ("FONTSIZE",     (0, 0), (-1, -1), 9),
-        ("TEXTCOLOR",    (0, 0), (-1, -1), colors.HexColor("#666666")),
-        ("TOPPADDING",   (0, 0), (-1, -1), 20),
-        ("BOTTOMPADDING",(0, 0), (-1, -1), 2),
+        ("FONTNAME",      (0, 0), (-1, -1), font_name),
+        ("FONTSIZE",      (0, 0), (-1, -1), 9),
+        ("TEXTCOLOR",     (0, 0), (-1, -1), colors.HexColor("#666666")),
+        ("TOPPADDING",    (0, 0), (-1, -1), 20),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
     ]))
     story.append(sign_table)
 
