@@ -7,6 +7,7 @@ import type {
   OptionsResponse,
   RFQItem,
   APIError,
+  QuotaErrorDetail,
   Customer,
   CustomerCreate,
   Factory,
@@ -26,6 +27,7 @@ import type {
   EmailSettings,
   EmailLog,
   RFQConfirm,
+  StripeStatus,
 } from '@/types'
 
 // ─── Config ──────────────────────────────────────────────────────────────────
@@ -81,12 +83,18 @@ async function apiFetch<T>(
   const res = await fetch(`${BASE_URL}${path}`, { ...options, headers })
 
   if (!res.ok) {
-    let error: APIError
-    try {
-      error = await res.json()
-    } catch {
-      error = { detail: `HTTP ${res.status}: ${res.statusText}`, status: res.status }
-    }
+    let raw: unknown
+    try { raw = await res.json() } catch { raw = null }
+
+    // normalize detail to always string
+    const rawDetail = (raw as Record<string, unknown>)?.detail
+    const detail = typeof rawDetail === 'string'
+      ? rawDetail
+      : rawDetail != null
+        ? JSON.stringify(rawDetail)
+        : `HTTP ${res.status}: ${res.statusText}`
+
+    const error: APIError = { detail, status: res.status }
     throw error
   }
 
@@ -138,12 +146,19 @@ export const optionsAPI = {
 
 // ─── Quote endpoint ───────────────────────────────────────────────────────────
 
+/** 402 Quota exceeded — thrown by quoteAPI.generate only */
+export interface QuotaExceededError {
+  isQuotaExceeded: true
+  used: number
+  limit: number
+}
+
 export const quoteAPI = {
   /**
    * 生成 AI 報價。
    * emailLogId：若從 Email RFQ 來，傳入 email_log_id，
-   *             後端會直接從 Supabase Storage 抓圖紙/STEP，
-   *             不需要前端塞 Storage URL 進 file input。
+   *             後端會直接從 Supabase Storage 抓圖紙/STEP。
+   * throws QuotaExceededError when status 402
    */
   async generate(
     data: QuoteRequest,
@@ -173,10 +188,27 @@ export const quoteAPI = {
       headers: { Authorization: `Bearer ${token}` },
       body: form,
     })
+
     if (!res.ok) {
-      let error: APIError
-      try { error = await res.json() }
-      catch { error = { detail: `報價失敗 (${res.status})`, status: res.status } }
+      let raw: unknown
+      try { raw = await res.json() } catch { raw = null }
+
+      // ★ 402 Quota exceeded — throw typed error
+      if (res.status === 402) {
+        const detail = (raw as Record<string, unknown>)?.detail as QuotaErrorDetail | undefined
+        const quotaErr: QuotaExceededError = {
+          isQuotaExceeded: true,
+          used:  detail?.used  ?? 5,
+          limit: detail?.limit ?? 5,
+        }
+        throw quotaErr
+      }
+
+      const rawDetail = (raw as Record<string, unknown>)?.detail
+      const detail = typeof rawDetail === 'string'
+        ? rawDetail
+        : `報價失敗 (${res.status})`
+      const error: APIError = { detail, status: res.status }
       throw error
     }
     return res.json()
@@ -368,7 +400,6 @@ export const purchaseAPI = {
 // ─── Finance endpoints ───────────────────────────────────────────────────────────────────
 
 export const financeAPI = {
-  // 應收帳款
   async listReceivables(): Promise<Receivable[]> {
     return apiFetch<Receivable[]>('/api/finance/receivables', {}, true)
   },
@@ -384,7 +415,6 @@ export const financeAPI = {
       body: JSON.stringify({ status }),
     }, true)
   },
-  // 應付帳款
   async listPayables(): Promise<Payable[]> {
     return apiFetch<Payable[]>('/api/finance/payables', {}, true)
   },
@@ -400,7 +430,6 @@ export const financeAPI = {
       body: JSON.stringify({ status }),
     }, true)
   },
-  // 現金流摘要
   async getSummary(): Promise<FinanceSummary> {
     return apiFetch<FinanceSummary>('/api/finance/summary', {}, true)
   },
@@ -409,7 +438,6 @@ export const financeAPI = {
 // ─── Email endpoints ───────────────────────────────────────────────────────────────────
 
 export const emailAPI = {
-  /** 取得目前綁定的 Gmail 設定（null = 尚未綁定） */
   async getSettings(): Promise<EmailSettings | null> {
     try {
       return await apiFetch<EmailSettings>('/api/email/settings', {}, true)
@@ -418,7 +446,6 @@ export const emailAPI = {
     }
   },
 
-  /** 解除 Gmail 綁定 */
   async deleteSettings(): Promise<void> {
     const token = TokenStorage.get()
     if (!token) throw new Error('UNAUTHENTICATED')
@@ -428,23 +455,19 @@ export const emailAPI = {
     })
   },
 
-  /** 取得 Gmail OAuth 授權 URL（後端會跳轉） */
   getOAuthUrl(): string {
     const token = TokenStorage.get() || ''
     return `${BASE_URL}/auth/gmail?token=${token}`
   },
 
-  /** 手動觸發收信 */
   async syncEmails(): Promise<{ new_emails: number; parsed: number; attachments: number; message: string }> {
     return apiFetch('/api/email/sync', { method: 'POST' }, true)
   },
 
-  /** 取得信件處理記錄 */
   async getLogs(): Promise<EmailLog[]> {
     return apiFetch<EmailLog[]>('/api/email/logs', {}, true)
   },
 
-  /** 人工確認信件，建立正式 RFQ */
   async confirmLog(logId: string, data: RFQConfirm): Promise<{ message: string }> {
     return apiFetch(`/api/email/logs/${logId}/confirm`, {
       method: 'POST',
@@ -452,8 +475,23 @@ export const emailAPI = {
     }, true)
   },
 
-  /** 忽略信件 */
   async ignoreLog(logId: string): Promise<{ message: string }> {
     return apiFetch(`/api/email/logs/${logId}/ignore`, { method: 'POST' }, true)
+  },
+}
+
+// ─── Stripe endpoints ─────────────────────────────────────────────────────────
+
+export const stripeAPI = {
+  async createCheckout(): Promise<{ url: string; session_id: string }> {
+    return apiFetch<{ url: string; session_id: string }>(
+      '/api/stripe/checkout',
+      { method: 'POST' },
+      true,
+    )
+  },
+
+  async getStatus(): Promise<StripeStatus> {
+    return apiFetch<StripeStatus>('/api/stripe/status', {}, true)
   },
 }

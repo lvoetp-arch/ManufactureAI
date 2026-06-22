@@ -1,5 +1,5 @@
 """
-quote.py — AI 報價端點（Session 14）
+quote.py — AI 報價端點（Session 15：加入使用量限制）
 """
 import json
 import os
@@ -7,6 +7,7 @@ import re
 import tempfile
 import time
 import urllib.parse
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -36,15 +37,87 @@ def get_current_user_optional(
 
 
 def _encode_storage_path(path: str) -> str:
-    """
-    把 storage path 中每一段 filename 做 URL encode（保留 /、-、_、.）。
-    用來修正舊 logs 的中文 storage_path。
-    例：user_id/log_id/AS-6-加工圖.STEP
-     → user_id/log_id/AS-6-%E5%8A%A0%E5%B7%A5%E5%9C%96.STEP
-    """
     parts = path.split("/")
     encoded_parts = [urllib.parse.quote(p, safe="-_.") for p in parts]
     return "/".join(encoded_parts)
+
+
+# ── 使用量管理 ────────────────────────────────────────────────────────────────
+
+def _get_user_plan(user_id: str) -> str:
+    """回傳 'free' 或 'pro'"""
+    try:
+        result = (
+            supabase.table("users")
+            .select("plan, plan_expires_at")
+            .eq("id", user_id)
+            .execute()
+        )
+        if not result.data:
+            return "free"
+        row = result.data[0]
+        plan = row.get("plan") or "free"
+        if plan == "pro" and row.get("plan_expires_at"):
+            expires = datetime.fromisoformat(row["plan_expires_at"].replace("Z", "+00:00"))
+            if expires < datetime.now(timezone.utc):
+                return "free"
+        return plan
+    except Exception as e:
+        print(f"[quote] _get_user_plan error: {e}")
+        return "free"
+
+
+def _get_monthly_usage(user_id: str) -> int:
+    now = datetime.now(timezone.utc)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
+    try:
+        result = (
+            supabase.table("usage_logs")
+            .select("id", count="exact")
+            .eq("user_id", user_id)
+            .eq("action", "ai_quote")
+            .gte("created_at", month_start)
+            .execute()
+        )
+        return result.count or 0
+    except Exception as e:
+        print(f"[quote] _get_monthly_usage error: {e}")
+        return 0
+
+
+def _record_usage(user_id: str, product_name: str) -> None:
+    try:
+        supabase.table("usage_logs").insert({
+            "user_id": user_id,
+            "action":  "ai_quote",
+            "meta":    {"product_name": product_name},
+        }).execute()
+    except Exception as e:
+        print(f"[quote] _record_usage error (non-fatal): {e}")
+
+
+def _check_usage_limit(user_id: str) -> None:
+    """
+    若使用者為免費版且已達上限，拋出 402。
+    呼叫此函數的時機：AI 報價開始前。
+    """
+    plan = _get_user_plan(user_id)
+    if plan == "pro":
+        return  # Pro 無限制
+
+    used  = _get_monthly_usage(user_id)
+    limit = settings.FREE_QUOTE_LIMIT
+    if used >= limit:
+        raise HTTPException(
+            status_code=402,
+            detail={
+                "code":    "QUOTA_EXCEEDED",
+                "message": f"免費版每月限 {limit} 次 AI 報價，本月已使用 {used} 次，請升級 Pro 方案解鎖無限報價。",
+                "used":    used,
+                "limit":   limit,
+                "plan":    "free",
+            },
+        )
 
 
 # ── STEP 解析 ──────────────────────────────────────────────────────────────────
@@ -142,14 +215,6 @@ def _parse_step_bbox_fallback(step_path: str) -> Optional[dict]:
 # ── 從 email_log 取附件 bytes ──────────────────────────────────────────────────
 
 def _load_attachments_from_email_log(email_log_id: str, user_id: str) -> dict:
-    """
-    從 email_log 的 attachments JSONB 欄位取得 storage_path + signed_url，
-    下載 bytes 回傳給報價端點。
-
-    ★ 修正：
-      1. 傳 signed_url 給 get_storage_bytes（PDF 走 signed URL，最快最可靠）
-      2. storage_path 自動 URL-encode（修正舊 logs 中文路徑無法產 signed URL）
-    """
     result_data = {
         "drawing_bytes":    None,
         "drawing_mime":     "image/jpeg",
@@ -176,9 +241,8 @@ def _load_attachments_from_email_log(email_log_id: str, user_id: str) -> dict:
         for att in attachments:
             att_type   = att.get("type")
             filename   = att.get("filename", "")
-            signed_url = att.get("url")  # 可能是 None（STEP 中文檔名）
+            signed_url = att.get("url")
 
-            # storage_path：優先用 DB 存的，無則重建
             raw_path = att.get("storage_path")
             if not raw_path and filename:
                 raw_path = f"{user_id}/{email_log_id}/{filename}"
@@ -186,12 +250,10 @@ def _load_attachments_from_email_log(email_log_id: str, user_id: str) -> dict:
             if not raw_path:
                 continue
 
-            # ★ 對舊 logs 的中文 storage_path 做 URL encode（段落分開 encode）
             encoded_path = _encode_storage_path(raw_path)
             if encoded_path != raw_path:
                 print(f"[quote] Path encoded: {raw_path} → {encoded_path}")
 
-            # 圖紙（image / pdf）
             if att_type in ("image", "pdf") and result_data["drawing_bytes"] is None:
                 file_bytes = get_storage_bytes(encoded_path, signed_url)
                 if file_bytes:
@@ -207,7 +269,6 @@ def _load_attachments_from_email_log(email_log_id: str, user_id: str) -> dict:
                 else:
                     print(f"[quote] ❌ drawing FAILED: {filename} path={encoded_path}")
 
-            # STEP
             elif att_type == "step" and result_data["step_bytes"] is None:
                 file_bytes = get_storage_bytes(encoded_path, signed_url)
                 if file_bytes:
@@ -241,6 +302,10 @@ async def get_quote(
     step_file: Optional[UploadFile] = File(None),
     current_user: Optional[dict] = Depends(get_current_user_optional),
 ):
+    # ── 使用量限制檢查（登入使用者才限制）──
+    if current_user:
+        _check_usage_limit(current_user["id"])
+
     process_ids_list = json.loads(process_ids)
     finish_ids_list  = json.loads(finish_ids)
 
@@ -484,7 +549,7 @@ async def get_quote(
     if not any(sections.values()):
         sections["quote_range"] = ai_text
 
-    # ── 存 DB ──
+    # ── 存 DB + 記錄使用量 ──
     if current_user:
         try:
             rfq_record = {
@@ -514,6 +579,12 @@ async def get_quote(
                         "cap_note": cap_notes, "attachment_source": attachment_source,
                     }, ensure_ascii=False),
                 }).execute()
+
+            # ★ 記錄使用量（在 rfq 建立成功後）
+            _record_usage(current_user["id"], product_name)
+
+        except HTTPException:
+            raise
         except Exception as save_err:
             print(f"[quote] Save to DB failed (non-fatal): {save_err}")
 

@@ -11,3 +11,4 @@ google-genai==1.16.0
 reportlab==4.2.5
 httpx>=0.28.1,<1.0.0
 cadquery==2.4.0
+stripe>=10.0.0

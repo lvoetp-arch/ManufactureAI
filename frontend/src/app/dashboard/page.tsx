@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useAuth } from '@/lib/useAuth'
-import { rfqAPI, quoteAPI } from '@/lib/api'
+import { rfqAPI, quoteAPI, stripeAPI } from '@/lib/api'
 import TopNav from '@/components/TopNav'
-import type { RFQItem } from '@/types'
+import UpgradeModal from '@/components/UpgradeModal'
+import type { RFQItem, StripeStatus } from '@/types'
 
 const STATUS_LABEL: Record<string, { label: string; color: string }> = {
   pending:  { label: '待報價', color: 'bg-yellow-100 text-yellow-800' },
@@ -27,6 +28,10 @@ export default function DashboardPage() {
   const [quoteDetail, setQuoteDetail] = useState<{ id?: string; ai_output: string; unit_price: number; total_price: number } | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [pdfLoading, setPdfLoading] = useState(false)
+
+  // ★ 訂閱狀態
+  const [planStatus, setPlanStatus] = useState<StripeStatus | null>(null)
+  const [showUpgrade, setShowUpgrade] = useState(false)
 
   async function openModal(rfq: RFQItem) {
     setSelected(rfq)
@@ -62,6 +67,11 @@ export default function DashboardPage() {
       .then(setRfqs)
       .catch(() => setRfqError('無法載入 RFQ 清單'))
       .finally(() => setRfqLoading(false))
+
+    // ★ 載入 plan 狀態
+    stripeAPI.getStatus()
+      .then(setPlanStatus)
+      .catch(() => {/* 靜默失敗 */})
   }, [user])
 
   if (loading) {
@@ -78,6 +88,15 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-steel-50">
       <TopNav user={user} />
+
+      {/* ★ 升級 Modal */}
+      {showUpgrade && planStatus && (
+        <UpgradeModal
+          used={planStatus.used}
+          limit={planStatus.limit ?? 5}
+          onClose={() => setShowUpgrade(false)}
+        />
+      )}
 
       <main className="max-w-6xl mx-auto px-4 py-8">
         {/* Welcome */}
@@ -111,18 +130,77 @@ export default function DashboardPage() {
             </p>
           </div>
 
+          {/* ★ 使用量 / Plan 卡片 */}
           <div className="card p-6">
-            <div className="text-3xl mb-3">📊</div>
-            <h3 className="font-semibold text-steel-900">報價統計</h3>
-            <p className="text-steel-500 text-sm mt-1">
-              已接受{' '}
-              <span className="text-green-600 font-bold">
-                {rfqs.filter((r) => r.status === 'accepted' || r.status === '已接受').length}
-              </span>{' '}
-              筆
-            </p>
+            <div className="text-3xl mb-3">{planStatus?.is_pro ? '⭐' : '📊'}</div>
+            <h3 className="font-semibold text-steel-900">
+              {planStatus?.is_pro ? 'Pro 方案' : '免費版'}
+            </h3>
+            {planStatus ? (
+              planStatus.is_pro ? (
+                <p className="text-steel-500 text-sm mt-1">AI 報價無限次數</p>
+              ) : (
+                <>
+                  <p className="text-steel-500 text-sm mt-1">
+                    本月已用{' '}
+                    <span className={`font-bold ${planStatus.used >= (planStatus.limit ?? 5) ? 'text-red-600' : 'text-steel-900'}`}>
+                      {planStatus.used}
+                    </span>
+                    {' '}/{' '}
+                    <span className="text-steel-900 font-bold">{planStatus.limit}</span>{' '}
+                    次
+                  </p>
+                  {/* 進度條 */}
+                  <div className="mt-2 h-1.5 bg-steel-100 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        planStatus.used >= (planStatus.limit ?? 5)
+                          ? 'bg-red-500'
+                          : planStatus.used >= (planStatus.limit ?? 5) * 0.8
+                          ? 'bg-amber-400'
+                          : 'bg-green-400'
+                      }`}
+                      style={{ width: `${Math.min(100, (planStatus.used / (planStatus.limit ?? 5)) * 100)}%` }}
+                    />
+                  </div>
+                  {planStatus.used >= (planStatus.limit ?? 5) ? (
+                    <button
+                      onClick={() => setShowUpgrade(true)}
+                      className="mt-2 text-xs text-amber-600 font-semibold hover:underline"
+                    >
+                      升級 Pro →
+                    </button>
+                  ) : (
+                    <p className="text-xs text-steel-400 mt-1">剩餘 {planStatus.remaining} 次</p>
+                  )}
+                </>
+              )
+            ) : (
+              <p className="text-steel-500 text-sm mt-1">
+                已接受{' '}
+                <span className="text-green-600 font-bold">
+                  {rfqs.filter((r) => r.status === 'accepted' || r.status === '已接受').length}
+                </span>{' '}
+                筆
+              </p>
+            )}
           </div>
         </div>
+
+        {/* ★ 使用量接近上限提示橫幅 */}
+        {planStatus && !planStatus.is_pro && planStatus.used >= (planStatus.limit ?? 5) * 0.8 && planStatus.used < (planStatus.limit ?? 5) && (
+          <div className="mb-6 bg-amber-50 border border-amber-200 rounded-xl px-5 py-3 flex items-center justify-between">
+            <p className="text-sm text-amber-800">
+              ⚠️ 本月 AI 報價剩餘 <strong>{planStatus.remaining}</strong> 次，升級 Pro 享無限次數
+            </p>
+            <button
+              onClick={() => setShowUpgrade(true)}
+              className="text-xs font-semibold text-amber-700 border border-amber-300 rounded-lg px-3 py-1.5 hover:bg-amber-100 transition-colors"
+            >
+              升級 →
+            </button>
+          </div>
+        )}
 
         {/* RFQ Table */}
         <div className="card overflow-hidden">

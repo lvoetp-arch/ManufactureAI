@@ -256,7 +256,7 @@ export interface PurchaseOrderCreate {
 // ─── API Error ───────────────────────────────────────────────────────────────
 
 export interface APIError {
-  detail: string
+  detail: string   // always string in client code; backend may send object, normalised in apiFetch
   status?: number
 }
 
@@ -396,4 +396,24 @@ export interface RFQConfirm {
   processes?: string
   quantity?: number
   notes?: string
+}
+
+// ─── Stripe / Plan ───────────────────────────────────────────────────────────
+
+export interface StripeStatus {
+  plan: 'free' | 'pro'
+  used: number
+  limit: number | null
+  remaining: number | null
+  is_pro: boolean
+}
+
+// ─── Quota Error（後端 402 回傳的 detail object）───────────────────────────────
+
+export interface QuotaErrorDetail {
+  code: string
+  message: string
+  used: number
+  limit: number
+  plan: string
 }
