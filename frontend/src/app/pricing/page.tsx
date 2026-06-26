@@ -127,7 +127,7 @@ function PricingPageInner() {
             <div className="mb-6">
               <p className="text-sm font-semibold text-amber-600 uppercase tracking-wide mb-2">Pro 方案</p>
               <div className="flex items-end gap-1">
-                <span className="text-4xl font-bold text-steel-900">NT$999</span>
+                <span className="text-4xl font-bold text-steel-900">NT$2,490</span>
                 <span className="text-steel-400 mb-1">/月</span>
               </div>
             </div>
