@@ -71,9 +71,14 @@ const PRICING = [
     cta: "立即開始", href: "/register",
   },
   {
-    name: "Pro", price: "NT$2,490", unit: "/ 月", highlight: true,
+    name: "Pro 月繳", price: "NT$2,490", unit: "/ 月", highlight: true,
     features: ["無限 AI 報價", "Gmail 全自動解析", "STEP 3D 圖檔分析", "中文 PDF 報價單", "訂單 & 庫存管理", "優先客服支援"],
     cta: "14 天免費試用", href: "/register?plan=pro",
+  },
+  {
+    name: "Pro 年繳", price: "NT$24,900", unit: "/ 年", highlight: false, badge: "省 NT$4,980",
+    features: ["無限 AI 報價", "Gmail 全自動解析", "STEP 3D 圖檔分析", "中文 PDF 報價單", "訂單 & 庫存管理", "優先客服支援"],
+    cta: "立即年繳訂閱", href: "/register?plan=pro_annual",
   },
 ];
 
@@ -203,11 +208,18 @@ export default function LandingPage() {
             <h2 className="text-3xl sm:text-4xl font-bold">從免費開始，按需升級</h2>
             <p className="mt-3 text-zinc-400 text-sm">免費版無需信用卡，Pro 版前 14 天免費試用</p>
           </div>
-          <div className="grid sm:grid-cols-2 gap-6 max-w-2xl mx-auto">
+          <div className="grid sm:grid-cols-3 gap-6 max-w-4xl mx-auto">
             {PRICING.map((plan) => (
-              <div key={plan.name} className={`rounded-2xl p-8 flex flex-col gap-6 ${plan.highlight ? "border-2 border-amber-500 bg-gradient-to-b from-amber-500/10 to-zinc-900/60 relative" : "border border-zinc-800 bg-zinc-900/60"}`}>
+              <div key={plan.name} className={`rounded-2xl p-8 flex flex-col gap-6 ${
+                plan.highlight
+                  ? "border-2 border-amber-500 bg-gradient-to-b from-amber-500/10 to-zinc-900/60 relative"
+                  : "border border-zinc-800 bg-zinc-900/60 relative"
+              }`}>
                 {plan.highlight && (
                   <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-amber-500 text-black text-xs font-bold">推薦方案</div>
+                )}
+                {'badge' in plan && plan.badge && (
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-emerald-500 text-white text-xs font-bold">{plan.badge}</div>
                 )}
                 <div>
                   <p className="text-sm text-zinc-400 mb-1">{plan.name}</p>
@@ -221,7 +233,11 @@ export default function LandingPage() {
                     <li key={f} className="flex items-center gap-3 text-sm text-zinc-300"><IconCheck />{f}</li>
                   ))}
                 </ul>
-                <Link href={plan.href} className={`mt-auto w-full py-3 rounded-xl font-bold text-sm text-center transition-all ${plan.highlight ? "bg-amber-500 hover:bg-amber-400 text-black hover:shadow-[0_0_20px_rgba(245,158,11,0.4)]" : "border border-zinc-700 hover:border-zinc-500 text-zinc-200"}`}>
+                <Link href={plan.href} className={`mt-auto w-full py-3 rounded-xl font-bold text-sm text-center transition-all ${
+                  plan.highlight
+                    ? "bg-amber-500 hover:bg-amber-400 text-black hover:shadow-[0_0_20px_rgba(245,158,11,0.4)]"
+                    : "border border-zinc-700 hover:border-zinc-500 text-zinc-200"
+                }`}>
                   {plan.cta}
                 </Link>
               </div>
