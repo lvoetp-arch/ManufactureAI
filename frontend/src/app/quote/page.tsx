@@ -4,8 +4,14 @@ import { useState, useEffect, useRef, FormEvent, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useAuth } from '@/lib/useAuth'
 import { quoteAPI, optionsAPI } from '@/lib/api'
+import type { QuotaExceededError } from '@/lib/api'
 import TopNav from '@/components/TopNav'
+import UpgradeModal from '@/components/UpgradeModal'
 import type { QuoteResponse, MaterialOption, ProcessOption, FinishOption, APIError } from '@/types'
+
+function isQuotaExceeded(err: unknown): err is QuotaExceededError {
+  return typeof err === 'object' && err !== null && (err as QuotaExceededError).isQuotaExceeded === true
+}
 
 // useSearchParams 需要被 Suspense 包裹，抽出內層 component
 function QuotePageInner() {
@@ -40,6 +46,11 @@ function QuotePageInner() {
   const [quoting, setQuoting]       = useState(false)
   const [quoteError, setQuoteError] = useState('')
 
+  // ★ 升級 Modal
+  const [showUpgrade, setShowUpgrade]   = useState(false)
+  const [upgradeUsed, setUpgradeUsed]   = useState(0)
+  const [upgradeLimit, setUpgradeLimit] = useState(5)
+
   // URL 參數帶入（從 Email RFQ 確認後跳轉過來）
   const [emailHint, setEmailHint] = useState<{
     product_name?: string; material?: string; quantity?: number; processes?: string; dimensions?: string; hasAttachments?: boolean
@@ -53,8 +64,8 @@ function QuotePageInner() {
     const len   = searchParams.get('length_mm')
     const wid   = searchParams.get('width_mm')
     const hei   = searchParams.get('height_mm')
-    const logId = searchParams.get('email_log_id')      // ★ 新增
-    const hasAtt = searchParams.get('has_attachments')  // ★ 新增
+    const logId = searchParams.get('email_log_id')
+    const hasAtt = searchParams.get('has_attachments')
 
     if (pn || mat || qty || proc || len || wid || hei || logId) {
       if (pn)  setProductName(pn)
@@ -77,7 +88,6 @@ function QuotePageInner() {
     }
   }, [searchParams])
 
-  // 材質載入完成後，自動比對 URL 參數的 material 文字 → 設定 materialId
   useEffect(() => {
     if (!materials.length) return
     const mat = searchParams.get('material')
@@ -90,7 +100,6 @@ function QuotePageInner() {
     if (matched) setMaterialId(matched.id)
   }, [materials, searchParams])
 
-  // 製程載入完成後，自動比對 URL 參數的 processes 文字 → 勾選
   useEffect(() => {
     if (!processes.length) return
     const proc = searchParams.get('processes')
@@ -102,7 +111,6 @@ function QuotePageInner() {
     if (matched.length) setProcessIds(matched)
   }, [processes, searchParams])
 
-  // 表面處理載入完成後，自動比對 URL 參數的 surface_finish 文字 → 勾選
   useEffect(() => {
     if (!finishes.length) return
     const finish = searchParams.get('surface_finish')
@@ -114,13 +122,11 @@ function QuotePageInner() {
     if (matched.length) setFinishIds(matched)
   }, [finishes, searchParams])
 
-  // 載入材質清單
   useEffect(() => {
     if (!user) return
     optionsAPI.getMaterials().then((res) => setMaterials(res.materials ?? []))
   }, [user])
 
-  // 材質變更 → 動態載入製程 & 表面處理
   useEffect(() => {
     if (!materialId) {
       setProcesses([])
@@ -160,7 +166,6 @@ function QuotePageInner() {
     setQuoting(true)
 
     try {
-      // ★ 傳入 emailLogId，後端會自動從 Storage 抓附件
       const data = await quoteAPI.generate(
         {
           product_name: productName,
@@ -174,12 +179,19 @@ function QuotePageInner() {
         },
         drawing ?? undefined,
         stepFile ?? undefined,
-        emailLogId ?? undefined,   // ★
+        emailLogId ?? undefined,
       )
       setResult(data)
     } catch (err: unknown) {
-      const apiErr = err as APIError
-      setQuoteError(apiErr?.detail || '報價失敗，請稍後再試')
+      // ★ 402 Quota exceeded → UpgradeModal
+      if (isQuotaExceeded(err)) {
+        setUpgradeUsed(err.used)
+        setUpgradeLimit(err.limit)
+        setShowUpgrade(true)
+      } else {
+        const apiErr = err as APIError
+        setQuoteError(apiErr?.detail || '報價失敗，請稍後再試')
+      }
     } finally {
       setQuoting(false)
     }
@@ -196,6 +208,15 @@ function QuotePageInner() {
   return (
     <div className="min-h-screen bg-steel-50">
       <TopNav user={user} />
+
+      {/* ★ 升級 Modal */}
+      {showUpgrade && (
+        <UpgradeModal
+          used={upgradeUsed}
+          limit={upgradeLimit}
+          onClose={() => setShowUpgrade(false)}
+        />
+      )}
 
       <main className="max-w-5xl mx-auto px-4 py-8">
         <div className="mb-8">
@@ -214,7 +235,6 @@ function QuotePageInner() {
 
             <form onSubmit={handleSubmit} className="space-y-4">
 
-              {/* Email RFQ 帶入提示卡片 */}
               {emailHint && (
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
                   <p className="text-amber-700 text-xs font-semibold mb-2">✦ 從 Email 詢價帶入資訊，請選擇材質、製程及表面處理</p>
@@ -225,7 +245,6 @@ function QuotePageInner() {
                     {emailHint.processes    && <span>加工：{emailHint.processes}</span>}
                     {emailHint.dimensions   && <span>尺寸：{emailHint.dimensions}（已帶入）</span>}
                   </div>
-                  {/* ★ 附件自動帶入提示 */}
                   {emailHint.hasAttachments && emailLogId ? (
                     <div className="mt-2 flex items-center gap-1.5 text-xs text-green-700 bg-green-50 border border-green-200 rounded-lg px-2.5 py-1.5">
                       <span>✅</span>
@@ -237,7 +256,6 @@ function QuotePageInner() {
                 </div>
               )}
 
-              {/* 產品名稱 */}
               <div>
                 <label className="form-label" htmlFor="product_name">
                   零件名稱 <span className="text-red-500">*</span>
@@ -253,7 +271,6 @@ function QuotePageInner() {
                 />
               </div>
 
-              {/* 材質 */}
               <div>
                 <label className="form-label" htmlFor="material">
                   材質 <span className="text-red-500">*</span>
@@ -271,7 +288,6 @@ function QuotePageInner() {
                 </select>
               </div>
 
-              {/* 製程（多選 checkbox） */}
               {processes.length > 0 && (
                 <div>
                   <label className="form-label">
@@ -310,7 +326,6 @@ function QuotePageInner() {
                 </div>
               )}
 
-              {/* 表面處理（多選 checkbox） */}
               {finishes.length > 0 && (
                 <div>
                   <label className="form-label">
@@ -349,7 +364,6 @@ function QuotePageInner() {
                 </div>
               )}
 
-              {/* 數量 */}
               <div>
                 <label className="form-label" htmlFor="quantity">
                   數量 <span className="text-red-500">*</span>
@@ -365,7 +379,6 @@ function QuotePageInner() {
                 />
               </div>
 
-              {/* 尺寸（選填） */}
               <div>
                 <label className="form-label">
                   尺寸 mm
@@ -391,9 +404,7 @@ function QuotePageInner() {
                 </div>
               </div>
 
-              {/* 附件上傳（若已有 email 附件則顯示提示，仍允許手動補傳覆蓋） */}
               <div className="grid grid-cols-2 gap-3">
-                {/* 圖紙 */}
                 <div>
                   <label className="form-label">
                     圖紙
@@ -445,7 +456,6 @@ function QuotePageInner() {
                   />
                 </div>
 
-                {/* 3D 檔 STEP */}
                 <div>
                   <label className="form-label">
                     3D 檔
@@ -539,21 +549,17 @@ function QuotePageInner() {
 
             {result && (
               <div className="space-y-4">
-
-                {/* ── 附件來源說明 ── */}
                 {(result as any).attachment_source && (result as any).attachment_source !== 'none' && (
                   <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-2 text-xs text-green-700">
                     📎 附件來源：{(result as any).attachment_source === 'upload' ? '手動上傳' : `Email 附件（${(result as any).attachment_source}）`}
                   </div>
                 )}
 
-                {/* ── 主要輸出卡片 ── */}
                 <div className="card p-6 border-l-4 border-amber-400">
                   <p className="text-xs text-steel-500 font-semibold tracking-wide mb-4">
                     {result.material} &times; {result.quantity.toLocaleString()} 件
                   </p>
 
-                  {/* 單件 / 總價 */}
                   <div className="grid grid-cols-2 gap-4 mb-4">
                     <div className="bg-steel-50 rounded-lg p-3">
                       <p className="text-xs text-steel-400 mb-1">單件生產成本（不含模具）</p>
@@ -571,7 +577,6 @@ function QuotePageInner() {
                     </div>
                   </div>
 
-                  {/* 成本明細 */}
                   <div className="border-t border-steel-100 pt-3 grid grid-cols-3 gap-2 text-xs">
                     <div>
                       <p className="text-steel-400">總材料費</p>
@@ -590,7 +595,6 @@ function QuotePageInner() {
                     </div>
                   </div>
 
-                  {/* 模具費 */}
                   {result.has_tooling && (
                     <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs space-y-1">
                       <p className="font-semibold text-amber-800">🔧 模具費（另計，不含在上述總價內）</p>
@@ -607,7 +611,6 @@ function QuotePageInner() {
                   )}
                 </div>
 
-                {/* 報價建議範圍 */}
                 {result.ai_output.quote_range && (
                   <div className="card p-5">
                     <h3 className="font-semibold text-steel-800 mb-3 text-sm">📊 報價建議範圍
@@ -626,7 +629,6 @@ function QuotePageInner() {
                   </div>
                 )}
 
-                {/* 製程風險 */}
                 {result.ai_output.process_risk && (
                   <div className="card p-5 border-l-4 border-red-300">
                     <h3 className="font-semibold text-red-700 mb-3 text-sm">⚠️ 製程風險提醒</h3>
@@ -643,7 +645,6 @@ function QuotePageInner() {
                   </div>
                 )}
 
-                {/* 建議注意事項 */}
                 {result.ai_output.suggestions && (
                   <div className="card p-5 border-l-4 border-blue-300">
                     <h3 className="font-semibold text-blue-700 mb-3 text-sm">💡 建議注意事項</h3>
@@ -660,7 +661,6 @@ function QuotePageInner() {
                   </div>
                 )}
 
-                {/* 圖紙 / 3D 檔分析 */}
                 {result.ai_output.drawing_analysis && (
                   <div className="card p-5 bg-steel-900">
                     <h3 className="font-semibold text-amber-400 mb-3 text-sm">🗂️ 圖紙 / 3D 檔分析</h3>

@@ -3,11 +3,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 load_dotenv()  # 本地開發讀 .env；Railway 直接用環境變數，load_dotenv 無副作用
 from app.core.config import settings
-from app.routers import auth, rfq, options, quote, customers, factories, products, orders, purchases, quote_pdf, finance, email as email_router
+from app.routers import auth, rfq, options, quote, customers, factories, products, orders, purchases, quote_pdf, finance, email as email_router, stripe as stripe_router
 from app.services.gemini import init_gemini
 init_gemini()
 
-app = FastAPI(title="ManufactureAI API", version="0.9.0")
+app = FastAPI(title="ManufactureAI API", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -29,16 +29,17 @@ app.include_router(purchases.router)
 app.include_router(quote_pdf.router)
 app.include_router(finance.router)
 app.include_router(email_router.router)
+app.include_router(stripe_router.router)
 
 
 @app.get("/", tags=["Health"])
 async def root():
-    return {"message": "ManufactureAI API is running", "version": "0.8.0", "status": "ok"}
+    return {"message": "ManufactureAI API is running", "version": "1.0.0", "status": "ok"}
 
 
 @app.get("/health", tags=["Health"])
 async def health_check():
-    return {"status": "healthy", "app": settings.APP_NAME, "env": settings.APP_ENV, "version": "0.9.0"}
+    return {"status": "healthy", "app": settings.APP_NAME, "env": settings.APP_ENV, "version": "1.0.0"}
 
 
 if __name__ == "__main__":

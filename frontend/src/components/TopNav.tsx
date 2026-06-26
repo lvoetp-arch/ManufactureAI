@@ -28,6 +28,7 @@ export default function TopNav({ user }: NavProps) {
     { href: '/finance',    label: '財務' },
     { href: '/customers',  label: '客戶管理' },
     { href: '/factories',  label: '工廠資料庫' },
+    { href: '/pricing',    label: '⭐ 升級' },
     { href: '/settings',   label: '⚙ 設定' },
   ]
 
@@ -48,6 +49,8 @@ export default function TopNav({ user }: NavProps) {
               className={`px-3 py-1.5 text-sm rounded-lg font-medium transition-colors whitespace-nowrap ${
                 pathname === href || pathname.startsWith(href + '/')
                   ? 'bg-steel-700 text-white'
+                  : href === '/pricing'
+                  ? 'text-amber-400 hover:text-amber-300 hover:bg-steel-800'
                   : 'text-steel-300 hover:text-white hover:bg-steel-800'
               }`}
             >
