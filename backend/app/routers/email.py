@@ -8,7 +8,7 @@ email.py — Gmail OAuth 綁定 + 信件收取 + AI 清洗 → RFQ 草稿
   DELETE /api/email/settings           → 解除綁定
   POST /api/email/sync                 → 手動觸發收信（最新 20 封）
   GET  /api/email/logs                 → 查看信件處理記錄
-  POST /api/email/logs/{log_id}/confirm → 人工確認建立正式 RFQ
+  POST /api/email/logs/{log_id}/confirm → 人工確認建立正式 RFQ + 詢價單 + 報價草稿
   POST /api/email/logs/{log_id}/ignore  → 忽略此封信件
   GET  /api/email/logs/{log_id}/attachments → 取得附件列表（含重新產生 signed URL）
 """
@@ -58,10 +58,6 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
 
 @router.get("/auth/gmail", summary="跳轉 Gmail OAuth 授權頁")
 async def gmail_oauth_start(token: str):
-    """
-    前端帶上 JWT token 當 state，完成 OAuth 後後端可識別使用者。
-    用法：GET /auth/gmail?token=<jwt>
-    """
     if not settings.GOOGLE_CLIENT_ID:
         raise HTTPException(status_code=503, detail="尚未設定 Google OAuth 憑證")
 
@@ -80,7 +76,6 @@ async def gmail_oauth_start(token: str):
 
 @router.get("/auth/gmail/callback", summary="Gmail OAuth 回調")
 async def gmail_oauth_callback(code: str, state: str):
-    """接收 Google 授權碼，換取 token 並存入 email_settings。"""
     try:
         payload = jwt.decode(state, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         user_id = payload.get("sub")
@@ -217,11 +212,6 @@ async def _get_valid_access_token(user_id: str) -> str:
 
 @router.post("/api/email/sync", summary="手動觸發收信")
 async def sync_emails(current_user: dict = Depends(get_current_user)):
-    """
-    從 Gmail 抓取最新未處理信件（最多 20 封），
-    過濾已處理過的（gmail_msg_id），儲存到 email_logs，
-    並呼叫 Gemini 清洗每封信件 + 自動處理附件（圖紙/STEP）。
-    """
     user_id = current_user["id"]
     access_token = await _get_valid_access_token(user_id)
 
@@ -301,10 +291,8 @@ async def sync_emails(current_user: dict = Depends(get_current_user)):
             if log_result.data:
                 log_id = log_result.data[0]["id"]
 
-                # ① Gemini 清洗信件內文
                 parsed = await parse_email_with_gemini(subject, body)
 
-                # ② 處理附件（下載 + 上傳 Storage + AI 分析）
                 attachments = await process_email_attachments(
                     msg_id=msg_id,
                     payload=payload,
@@ -315,10 +303,8 @@ async def sync_emails(current_user: dict = Depends(get_current_user)):
 
                 if attachments:
                     attachment_count += len(attachments)
-                    # 將附件 AI 分析結果合併到 parsed_rfq
                     _merge_attachment_analysis(parsed, attachments)
 
-                # ③ 更新 email_log
                 supabase.table("email_logs").update({
                     "parsed_rfq":  parsed,
                     "attachments": attachments,
@@ -340,10 +326,6 @@ async def sync_emails(current_user: dict = Depends(get_current_user)):
 
 
 def _merge_attachment_analysis(parsed: dict, attachments: list[dict]) -> None:
-    """
-    把附件 AI 分析結果合併進 parsed_rfq。
-    優先採用圖紙/STEP 的尺寸資訊補全文字清洗的結果。
-    """
     for att in attachments:
         analysis = att.get("analysis") or {}
         if not analysis or "error" in analysis:
@@ -351,7 +333,6 @@ def _merge_attachment_analysis(parsed: dict, attachments: list[dict]) -> None:
 
         att_type = att.get("type")
 
-        # STEP 檔：補全尺寸
         if att_type == "step":
             dims = analysis.get("dimensions_mm") or {}
             if dims.get("length") and not parsed.get("length_mm"):
@@ -365,7 +346,6 @@ def _merge_attachment_analysis(parsed: dict, attachments: list[dict]) -> None:
             if analysis.get("hole_count"):
                 parsed["hole_count"] = analysis["hole_count"]
 
-        # 圖紙（圖片/PDF）：補全製程、精度等
         elif att_type in ("image", "pdf"):
             dims = analysis.get("dimensions_mm") or {}
             if dims.get("length") and not parsed.get("length_mm"):
@@ -386,11 +366,10 @@ def _merge_attachment_analysis(parsed: dict, attachments: list[dict]) -> None:
                 parsed["surface_roughness"] = analysis["surface_roughness"]
             if analysis.get("complexity"):
                 parsed["complexity"] = analysis["complexity"]
-            # 儲存圖紙分析摘要供前端顯示
             parsed["drawing_analysis"] = analysis
 
+
 def _extract_body(payload: dict) -> str:
-    """遞迴從 Gmail payload 提取純文字內容"""
     mime_type = payload.get("mimeType", "")
 
     if mime_type == "text/plain":
@@ -427,7 +406,6 @@ async def get_email_attachments(
     log_id: str,
     current_user: dict = Depends(get_current_user),
 ):
-    """回傳附件列表（含 signed URL 與 AI 分析結果）"""
     result = (
         supabase.table("email_logs")
         .select("attachments")
@@ -440,7 +418,7 @@ async def get_email_attachments(
     return {"attachments": result.data[0].get("attachments") or []}
 
 
-# ─── 人工確認建立 RFQ ─────────────────────────────────────────────────────────
+# ─── 人工確認建立 RFQ + 詢價單 + 報價草稿 ────────────────────────────────────
 
 @router.post("/api/email/logs/{log_id}/confirm", response_model=MessageResponse)
 async def confirm_email_rfq(
@@ -449,8 +427,10 @@ async def confirm_email_rfq(
     current_user: dict = Depends(get_current_user),
 ):
     """
-    人工確認信件清洗結果，建立正式 RFQ。
-    附件資訊自動帶入 RFQ（drawing_url 取第一個圖紙附件的 URL）。
+    Session 20 更新：確認 RFQ 時同時建立：
+    1. rfq_inbox 正式 RFQ
+    2. inquiry_orders 詢價單（status=已送出）
+    3. quotes 報價草稿（locked=True，等詢價單簽回才解鎖）
     """
     log_result = (
         supabase.table("email_logs")
@@ -469,13 +449,13 @@ async def confirm_email_rfq(
     parsed = log.get("parsed_rfq") or {}
     attachments = log.get("attachments") or []
 
-    # 找第一個圖紙附件 URL 作為 drawing_url
     drawing_url = None
     for att in attachments:
         if att.get("type") in ("image", "pdf") and att.get("url"):
             drawing_url = att["url"]
             break
 
+    # 1. 建立正式 RFQ
     rfq_data = {
         "user_id":      current_user["id"],
         "product_name": payload.product_name or parsed.get("product_name") or log["email_subject"],
@@ -487,19 +467,48 @@ async def confirm_email_rfq(
         "source":       "email",
         "email_log_id": log_id,
     }
-
     rfq_result = supabase.table("rfq_inbox").insert(rfq_data).execute()
     if not rfq_result.data:
         raise HTTPException(status_code=500, detail="建立 RFQ 失敗")
 
     rfq_id = rfq_result.data[0]["id"]
 
+    # 2. 建立詢價單（inquiry_order）
+    inquiry_data = {
+        "user_id":  current_user["id"],
+        "rfq_id":   rfq_id,
+        "status":   "已送出",
+        "sent_at":  datetime.now(timezone.utc).isoformat(),
+    }
+    inquiry_result = supabase.table("inquiry_orders").insert(inquiry_data).execute()
+    inquiry_id = inquiry_result.data[0]["id"] if inquiry_result.data else None
+
+    # 3. 建立報價草稿（locked=True，關聯詢價單）
+    quote_data = {
+        "user_id":          current_user["id"],
+        "rfq_id":           rfq_id,
+        "locked":           True,
+        "inquiry_order_id": inquiry_id,
+        "unit_price":       0,
+        "total_price":      0,
+        "ai_output":        json.dumps({"note": "等待詢價單工廠簽回後解鎖"}, ensure_ascii=False),
+    }
+    quote_result = supabase.table("quotes").insert(quote_data).execute()
+    quote_id = quote_result.data[0]["id"] if quote_result.data else None
+
+    # 4. 回寫 inquiry_orders.quote_id，讓簽回時能找到報價單
+    if inquiry_id and quote_id:
+        supabase.table("inquiry_orders").update({"quote_id": quote_id}).eq("id", inquiry_id).execute()
+
+    # 5. 更新 email_log
     supabase.table("email_logs").update({
         "status": "已建RFQ",
         "rfq_id": rfq_id,
     }).eq("id", log_id).execute()
 
-    return MessageResponse(message=f"已建立 RFQ（ID: {rfq_id[:8]}...）")
+    return MessageResponse(
+        message=f"已建立 RFQ（{rfq_id[:8]}），詢價單（{(inquiry_id or '')[:8]}），報價草稿已鎖定等待工廠簽回"
+    )
 
 
 @router.post("/api/email/logs/{log_id}/ignore", response_model=MessageResponse)

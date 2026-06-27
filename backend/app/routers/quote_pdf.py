@@ -2,6 +2,8 @@ from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import jwt, JWTError
+from pydantic import BaseModel
+from typing import Optional
 import io
 import json
 
@@ -26,10 +28,69 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
 
 
 def _is_ai_error(text: str) -> bool:
-    """判斷 AI 輸出是否為錯誤訊息（不應放進 PDF）"""
     error_keywords = ["RESOURCE_EXHAUSTED", "429", "503", "AI 分析暫時不可用", "⚠️"]
     return any(k in text for k in error_keywords)
 
+
+# ── GET 單一報價單 ─────────────────────────────────────────────────────────────
+
+@router.get("/{quote_id}")
+async def get_quote_record(quote_id: str, current_user: dict = Depends(get_current_user)):
+    """取得單一報價單詳情（含 locked 狀態）"""
+    result = (
+        supabase.table("quotes")
+        .select("*")
+        .eq("id", quote_id)
+        .eq("user_id", current_user["id"])
+        .execute()
+    )
+    if not result.data:
+        raise HTTPException(status_code=404, detail="報價單不存在")
+    return result.data[0]
+
+
+# ── PATCH 更新報價單（人工調整最終金額）────────────────────────────────────────
+
+class QuoteUpdate(BaseModel):
+    final_unit_price:  Optional[float] = None
+    final_total_price: Optional[float] = None
+    notes:             Optional[str]   = None
+
+
+@router.patch("/{quote_id}")
+async def update_quote_record(
+    quote_id: str,
+    payload: QuoteUpdate,
+    current_user: dict = Depends(get_current_user),
+):
+    """人工調整報價單最終金額（僅限 locked=false 的報價單）"""
+    # 先確認存在且屬於此用戶
+    check = (
+        supabase.table("quotes")
+        .select("id, locked")
+        .eq("id", quote_id)
+        .eq("user_id", current_user["id"])
+        .execute()
+    )
+    if not check.data:
+        raise HTTPException(status_code=404, detail="報價單不存在")
+    if check.data[0].get("locked"):
+        raise HTTPException(status_code=403, detail="報價單尚未解鎖，請等待詢價單工廠簽回")
+
+    update_data = payload.model_dump(exclude_none=True)
+    result = (
+        supabase.table("quotes")
+        .update(update_data)
+        .eq("id", quote_id)
+        .eq("user_id", current_user["id"])
+        .execute()
+    )
+    if not result.data:
+        raise HTTPException(status_code=500, detail="更新失敗")
+    return result.data[0]
+
+
+# ── PDF 下載 ─────────────────────────────────────────────────────────────────
 
 @router.get("/{quote_id}/pdf")
 async def download_quote_pdf(quote_id: str, current_user: dict = Depends(get_current_user)):
@@ -72,7 +133,6 @@ async def download_quote_pdf(quote_id: str, current_user: dict = Depends(get_cur
 
 
 def _generate_quote_pdf(quote: dict, rfq: dict, user_info: dict, ai_data: dict) -> bytes:
-    """使用 reportlab 生成報價單 PDF（中文字型由 pdf_fonts 模組提供）"""
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
@@ -107,6 +167,10 @@ def _generate_quote_pdf(quote: dict, rfq: dict, user_info: dict, ai_data: dict) 
     created_str = quote.get("created_at", "")[:10] if quote.get("created_at") else "-"
     company = user_info.get("company_name") or user_info.get("full_name") or "-"
 
+    # 優先使用最終定價
+    unit_price  = quote.get("final_unit_price")  or quote.get("unit_price",  0)
+    total_price = quote.get("final_total_price") or quote.get("total_price", 0)
+
     info_data = [
         ["Quote No.",  f"QT-{quote['id'][:8].upper()}",        "Company",  company],
         ["Product",    rfq.get("product_name") or "-",          "Date",     created_str],
@@ -133,8 +197,8 @@ def _generate_quote_pdf(quote: dict, rfq: dict, user_info: dict, ai_data: dict) 
 
     price_data = [
         ["Item",       "Amount (NT$)"],
-        ["Unit Price", f"{quote.get('unit_price', 0):,.1f}"],
-        ["Total",      f"{quote.get('total_price', 0):,.0f}"],
+        ["Unit Price", f"{unit_price:,.1f}"],
+        ["Total",      f"{total_price:,.0f}"],
     ]
     price_table = Table(price_data, colWidths=[W * 0.5, W * 0.5])
     price_table.setStyle(TableStyle([
@@ -155,7 +219,6 @@ def _generate_quote_pdf(quote: dict, rfq: dict, user_info: dict, ai_data: dict) 
     story.append(price_table)
     story.append(Spacer(1, 6 * mm))
 
-    # ── AI 分析段落（過濾錯誤訊息）──
     quote_range = ai_data.get("quote_range", "").strip()
     if quote_range and not _is_ai_error(quote_range):
         story.append(HRFlowable(width=W, thickness=0.5, color=colors.HexColor("#e5e7eb")))

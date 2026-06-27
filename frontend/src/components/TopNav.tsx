@@ -21,6 +21,7 @@ export default function TopNav({ user }: NavProps) {
   const links = [
     { href: '/dashboard',  label: '主控台' },
     { href: '/rfq',        label: '詢價管理' },
+    { href: '/inquiry',    label: '詢價單' },
     { href: '/quote',      label: 'AI 報價' },
     { href: '/products',   label: '品項主檔' },
     { href: '/orders',     label: '銷售訂單' },
