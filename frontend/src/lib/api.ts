@@ -154,12 +154,6 @@ export interface QuotaExceededError {
 }
 
 export const quoteAPI = {
-  /**
-   * 生成 AI 報價。
-   * emailLogId：若從 Email RFQ 來，傳入 email_log_id，
-   *             後端會直接從 Supabase Storage 抓圖紙/STEP。
-   * throws QuotaExceededError when status 402
-   */
   async generate(
     data: QuoteRequest,
     drawing?: File,
@@ -193,7 +187,6 @@ export const quoteAPI = {
       let raw: unknown
       try { raw = await res.json() } catch { raw = null }
 
-      // ★ 402 Quota exceeded — throw typed error
       if (res.status === 402) {
         const detail = (raw as Record<string, unknown>)?.detail as QuotaErrorDetail | undefined
         const quotaErr: QuotaExceededError = {
@@ -397,7 +390,7 @@ export const purchaseAPI = {
   },
 }
 
-// ─── Finance endpoints ───────────────────────────────────────────────────────────────────
+// ─── Finance endpoints ────────────────────────────────────────────────────────
 
 export const financeAPI = {
   async listReceivables(): Promise<Receivable[]> {
@@ -435,7 +428,7 @@ export const financeAPI = {
   },
 }
 
-// ─── Email endpoints ───────────────────────────────────────────────────────────────────
+// ─── Email endpoints ──────────────────────────────────────────────────────────
 
 export const emailAPI = {
   async getSettings(): Promise<EmailSettings | null> {
@@ -480,7 +473,7 @@ export const emailAPI = {
   },
 }
 
-// ─── Stripe endpoints ─────────────────────────────────────────────────────────
+// ─── Stripe endpoints（保留，未來英文版用）───────────────────────────────────
 
 export const stripeAPI = {
   async createCheckout(): Promise<{ url: string; session_id: string }> {
@@ -493,5 +486,29 @@ export const stripeAPI = {
 
   async getStatus(): Promise<StripeStatus> {
     return apiFetch<StripeStatus>('/api/stripe/status', {}, true)
+  },
+}
+
+// ─── NewebPay 藍新金流 endpoints ──────────────────────────────────────────────
+
+export interface NewebpayCheckoutResponse {
+  gateway_url: string
+  merchant_id: string
+  trade_info:  string
+  trade_sha:   string
+  version:     string
+}
+
+export const newebpayAPI = {
+  async createCheckout(plan: 'monthly' | 'annual'): Promise<NewebpayCheckoutResponse> {
+    return apiFetch<NewebpayCheckoutResponse>(
+      '/api/payment/newebpay/checkout',
+      { method: 'POST', body: JSON.stringify({ plan }) },
+      true,
+    )
+  },
+
+  async getStatus(): Promise<StripeStatus> {
+    return apiFetch<StripeStatus>('/api/payment/newebpay/status', {}, true)
   },
 }
