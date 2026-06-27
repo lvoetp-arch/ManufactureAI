@@ -3,11 +3,11 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import jwt, JWTError
 import io
-import os
 import json
 
 from app.core.config import settings
 from app.core.database import supabase
+from app.services.pdf_fonts import get_chinese_font
 
 router = APIRouter(prefix="/api/quotes", tags=["Quote PDF"])
 security = HTTPBearer()
@@ -23,73 +23,6 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
         return {"id": user_id, "email": payload.get("email")}
     except JWTError:
         raise HTTPException(status_code=401, detail="Token 驗證失敗")
-
-
-def _get_chinese_font() -> str:
-    """
-    取得可用的中文 TTF/OTF 字型，回傳 reportlab 字型名稱。
-    Railway (Linux) 環境：動態下載 NotoSansSC，快取於 /tmp。
-    """
-    from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.ttfonts import TTFont
-
-    FONT_NAME = "ChineseFont"
-
-    # 已註冊則直接回傳
-    try:
-        pdfmetrics.getFont(FONT_NAME)
-        return FONT_NAME
-    except Exception:
-        pass
-
-    candidates = [
-        # Windows
-        r"C:\Windows\Fonts\msjh.ttc",
-        r"C:\Windows\Fonts\msjhbd.ttc",
-        r"C:\Windows\Fonts\mingliu.ttc",
-        r"C:\Windows\Fonts\kaiu.ttf",
-        # Linux 系統字型
-        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
-        "/usr/share/fonts/truetype/arphic/uming.ttc",
-        # 快取
-        "/tmp/NotoSansSC.ttf",
-    ]
-
-    for path in candidates:
-        if os.path.exists(path):
-            try:
-                pdfmetrics.registerFont(TTFont(FONT_NAME, path))
-                print(f"[pdf] Using font: {path}")
-                return FONT_NAME
-            except Exception as e:
-                print(f"[pdf] Font load failed {path}: {e}")
-                continue
-
-    # 動態下載（使用 OTF subset，reportlab 支援）
-    try:
-        import urllib.request
-        # 用 Google Fonts API 的 Noto Sans TC subset（純 TTF，reportlab 相容）
-        urls_to_try = [
-            ("https://github.com/notofonts/noto-cjk/raw/main/Sans/SubsetOTF/TC/NotoSansCJKtc-Regular.otf", "/tmp/NotoSansSC.ttf"),
-            ("https://raw.githubusercontent.com/googlefonts/noto-cjk/main/Sans/SubsetOTF/TC/NotoSansCJKtc-Regular.otf", "/tmp/NotoSansSC.ttf"),
-        ]
-        for url, ttf_path in urls_to_try:
-            try:
-                print(f"[pdf] Downloading font from {url}")
-                urllib.request.urlretrieve(url, ttf_path)
-                pdfmetrics.registerFont(TTFont(FONT_NAME, ttf_path))
-                print(f"[pdf] Font downloaded and registered: {ttf_path}")
-                return FONT_NAME
-            except Exception as e:
-                print(f"[pdf] Download failed {url}: {e}")
-                continue
-    except Exception as e:
-        print(f"[pdf] Font download error: {e}")
-
-    print("[pdf] Fallback to Helvetica (no Chinese support)")
-    return "Helvetica"
 
 
 def _is_ai_error(text: str) -> bool:
@@ -139,14 +72,14 @@ async def download_quote_pdf(quote_id: str, current_user: dict = Depends(get_cur
 
 
 def _generate_quote_pdf(quote: dict, rfq: dict, user_info: dict, ai_data: dict) -> bytes:
-    """使用 reportlab 生成報價單 PDF（支援中文 TTF）"""
+    """使用 reportlab 生成報價單 PDF（中文字型由 pdf_fonts 模組提供）"""
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
     from reportlab.lib import colors
     from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, HRFlowable
 
-    font_name = _get_chinese_font()
+    font_name = get_chinese_font()
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
