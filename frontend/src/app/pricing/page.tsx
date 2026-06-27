@@ -4,14 +4,45 @@ import { useState, useEffect, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { useAuth } from '@/lib/useAuth'
-import { stripeAPI } from '@/lib/api'
+import { newebpayAPI } from '@/lib/api'
 import TopNav from '@/components/TopNav'
 import type { StripeStatus } from '@/types'
+
+// 藍新付款：建 hidden form 並 submit
+function submitNewebpayForm(data: {
+  gateway_url: string
+  merchant_id: string
+  trade_info: string
+  trade_sha: string
+  version: string
+}) {
+  const form = document.createElement('form')
+  form.method = 'POST'
+  form.action = data.gateway_url
+
+  const fields = {
+    MerchantID: data.merchant_id,
+    TradeInfo:  data.trade_info,
+    TradeSha:   data.trade_sha,
+    Version:    data.version,
+  }
+  Object.entries(fields).forEach(([name, value]) => {
+    const input = document.createElement('input')
+    input.type  = 'hidden'
+    input.name  = name
+    input.value = value
+    form.appendChild(input)
+  })
+
+  document.body.appendChild(form)
+  form.submit()
+}
 
 function PricingPageInner() {
   const { user, loading } = useAuth()
   const searchParams = useSearchParams()
-  const [checkoutLoading, setCheckoutLoading] = useState(false)
+  const [monthlyLoading, setMonthlyLoading] = useState(false)
+  const [annualLoading,  setAnnualLoading]  = useState(false)
   const [error, setError] = useState('')
   const [planStatus, setPlanStatus] = useState<StripeStatus | null>(null)
 
@@ -20,18 +51,21 @@ function PricingPageInner() {
 
   useEffect(() => {
     if (!user) return
-    stripeAPI.getStatus().then(setPlanStatus).catch(() => {})
+    newebpayAPI.getStatus().then(setPlanStatus).catch(() => {})
   }, [user])
 
-  async function handleUpgrade() {
-    setCheckoutLoading(true)
+  async function handleUpgrade(plan: 'monthly' | 'annual') {
+    if (plan === 'monthly') setMonthlyLoading(true)
+    else setAnnualLoading(true)
     setError('')
     try {
-      const { url } = await stripeAPI.createCheckout()
-      window.location.href = url
+      const data = await newebpayAPI.createCheckout(plan)
+      submitNewebpayForm(data)
+      // form submit 後瀏覽器跳走，不需要 setLoading(false)
     } catch {
       setError('無法建立付款頁面，請稍後再試')
-      setCheckoutLoading(false)
+      setMonthlyLoading(false)
+      setAnnualLoading(false)
     }
   }
 
@@ -143,10 +177,7 @@ function PricingPageInner() {
               ].map((text) => (
                 <li key={text} className="flex items-start gap-2.5 text-sm">
                   <span className="text-amber-500 mt-0.5 font-bold">✓</span>
-                  <span
-                    className="text-steel-700"
-                    dangerouslySetInnerHTML={{ __html: text }}
-                  />
+                  <span className="text-steel-700" dangerouslySetInnerHTML={{ __html: text }} />
                 </li>
               ))}
             </ul>
@@ -163,12 +194,12 @@ function PricingPageInner() {
               </div>
             ) : (
               <button
-                onClick={handleUpgrade}
-                disabled={checkoutLoading || !user}
+                onClick={() => handleUpgrade('monthly')}
+                disabled={monthlyLoading || !user}
                 className="btn-accent w-full flex items-center justify-center gap-2"
               >
-                {checkoutLoading && <span className="spinner" />}
-                {checkoutLoading ? '跳轉至付款頁…' : !user ? '請先登入' : '立即升級 Pro（月繳）'}
+                {monthlyLoading && <span className="spinner" />}
+                {monthlyLoading ? '跳轉至付款頁…' : !user ? '請先登入' : '立即升級 Pro（月繳）'}
               </button>
             )}
           </div>
@@ -199,10 +230,7 @@ function PricingPageInner() {
               ].map((text) => (
                 <li key={text} className="flex items-start gap-2.5 text-sm">
                   <span className="text-emerald-500 mt-0.5 font-bold">✓</span>
-                  <span
-                    className="text-steel-700"
-                    dangerouslySetInnerHTML={{ __html: text }}
-                  />
+                  <span className="text-steel-700" dangerouslySetInnerHTML={{ __html: text }} />
                 </li>
               ))}
             </ul>
@@ -213,12 +241,12 @@ function PricingPageInner() {
               </div>
             ) : (
               <button
-                onClick={handleUpgrade}
-                disabled={checkoutLoading || !user}
+                onClick={() => handleUpgrade('annual')}
+                disabled={annualLoading || !user}
                 className="w-full py-3 rounded-xl font-bold text-sm bg-emerald-500 hover:bg-emerald-400 text-white transition-colors flex items-center justify-center gap-2"
               >
-                {checkoutLoading && <span className="spinner" />}
-                {!user ? '請先登入' : '立即年繳訂閱'}
+                {annualLoading && <span className="spinner" />}
+                {!user ? '請先登入' : annualLoading ? '跳轉至付款頁…' : '立即年繳訂閱'}
               </button>
             )}
           </div>
@@ -235,7 +263,7 @@ function PricingPageInner() {
               },
               {
                 q: '付款方式有哪些？',
-                a: '目前支援藍新金流（NewebPay）信用卡付款（Visa、Mastercard、JCB 等）。未來英文版將加入 PayPal。',
+                a: '透過藍新金流（NewebPay）支援信用卡付款（Visa、Mastercard、JCB 等）。未來英文版將加入 PayPal。',
               },
               {
                 q: '免費版的 5 次是怎麼計算的？',

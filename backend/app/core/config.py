@@ -30,10 +30,24 @@ class Settings(BaseSettings):
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/auth/gmail/callback"
     FRONTEND_URL: str = "http://localhost:3000"
 
-    # Stripe
+    # Stripe（保留，未來英文版用）
     STRIPE_SECRET_KEY: str = ""
     STRIPE_WEBHOOK_SECRET: str = ""
     STRIPE_PRO_PRICE_ID: str = ""
+
+    # 藍新金流 NewebPay
+    NEWEBPAY_MERCHANT_ID: str = ""
+    NEWEBPAY_HASH_KEY: str = ""
+    NEWEBPAY_HASH_IV: str = ""
+    NEWEBPAY_VERSION: str = "2.0"
+    # 切換測試 / 正式環境：
+    #   測試：https://ccore.newebpay.com/MPG/mpg_gateway
+    #   正式：https://core.newebpay.com/MPG/mpg_gateway
+    NEWEBPAY_API_URL: str = "https://ccore.newebpay.com/MPG/mpg_gateway"
+
+    # 月繳 / 年繳金額（NT$，整數）
+    NEWEBPAY_MONTHLY_AMOUNT: int = 2490
+    NEWEBPAY_ANNUAL_AMOUNT: int = 23880
 
     # Usage limits
     FREE_QUOTE_LIMIT: int = 5  # 免費版每月 AI 報價次數上限
@@ -41,6 +55,10 @@ class Settings(BaseSettings):
     @property
     def allowed_origins_list(self) -> List[str]:
         return [o.strip() for o in self.ALLOWED_ORIGINS.split(",")]
+
+    @property
+    def is_newebpay_sandbox(self) -> bool:
+        return "ccore" in self.NEWEBPAY_API_URL
 
     class Config:
         env_file = ".env"
