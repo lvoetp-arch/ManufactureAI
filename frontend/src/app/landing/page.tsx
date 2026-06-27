@@ -73,11 +73,11 @@ const PRICING = [
   {
     name: "Pro 月繳", price: "NT$2,490", unit: "/ 月", highlight: true,
     features: ["無限 AI 報價", "Gmail 全自動解析", "STEP 3D 圖檔分析", "中文 PDF 報價單", "訂單 & 庫存管理", "優先客服支援"],
-    cta: "14 天免費試用", href: "/register?plan=pro",
+    cta: "7 天免費試用", href: "/register?plan=pro",
   },
   {
-    name: "Pro 年繳", price: "NT$24,900", unit: "/ 年", highlight: false, badge: "省 NT$4,980",
-    features: ["無限 AI 報價", "Gmail 全自動解析", "STEP 3D 圖檔分析", "中文 PDF 報價單", "訂單 & 庫存管理", "優先客服支援"],
+    name: "Pro 年繳", price: "NT$23,880", unit: "/ 年", highlight: false, badge: "年繳最划算 · 省 NT$6,000",
+    features: ["無限 AI 報價", "Gmail 全自動解析", "STEP 3D 圖檔分析", "中文 PDF 報價單", "訂單 & 庫存管理", "優先客服支援", "✦ 鎖定價格，不受漲價影響"],
     cta: "立即年繳訂閱", href: "/register?plan=pro_annual",
   },
 ];
@@ -206,7 +206,7 @@ export default function LandingPage() {
           <div className="text-center mb-14">
             <p className="text-xs uppercase tracking-widest text-zinc-500 mb-3">定價方案</p>
             <h2 className="text-3xl sm:text-4xl font-bold">從免費開始，按需升級</h2>
-            <p className="mt-3 text-zinc-400 text-sm">免費版無需信用卡，Pro 版前 14 天免費試用</p>
+            <p className="mt-3 text-zinc-400 text-sm">免費版無需信用卡，Pro 版前 7 天免費試用</p>
           </div>
           <div className="grid sm:grid-cols-3 gap-6 max-w-4xl mx-auto">
             {PRICING.map((plan) => (
@@ -216,10 +216,10 @@ export default function LandingPage() {
                   : "border border-zinc-800 bg-zinc-900/60 relative"
               }`}>
                 {plan.highlight && (
-                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-amber-500 text-black text-xs font-bold">推薦方案</div>
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-amber-500 text-black text-xs font-bold whitespace-nowrap">推薦方案</div>
                 )}
                 {'badge' in plan && plan.badge && (
-                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-emerald-500 text-white text-xs font-bold">{plan.badge}</div>
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-emerald-500 text-white text-xs font-bold whitespace-nowrap">{plan.badge}</div>
                 )}
                 <div>
                   <p className="text-sm text-zinc-400 mb-1">{plan.name}</p>

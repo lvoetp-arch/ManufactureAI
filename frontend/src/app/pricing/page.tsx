@@ -47,7 +47,7 @@ function PricingPageInner() {
     <div className="min-h-screen bg-steel-50">
       <TopNav user={user} />
 
-      <main className="max-w-4xl mx-auto px-4 py-12">
+      <main className="max-w-5xl mx-auto px-4 py-12">
         {/* 付款成功提示 */}
         {success && (
           <div className="mb-8 bg-green-50 border border-green-300 rounded-2xl px-6 py-4 flex items-start gap-3">
@@ -72,11 +72,11 @@ function PricingPageInner() {
         {/* 標題 */}
         <div className="text-center mb-12">
           <h1 className="text-3xl font-bold text-steel-900 mb-3">選擇方案</h1>
-          <p className="text-steel-500">按月付費，隨時可取消</p>
+          <p className="text-steel-500">月繳隨時取消，年繳省 NT$6,000</p>
         </div>
 
-        {/* 方案卡片 */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-2xl mx-auto">
+        {/* 方案卡片：三欄 */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
 
           {/* 免費版 */}
           <div className="bg-white rounded-2xl border border-steel-200 p-8">
@@ -118,18 +118,19 @@ function PricingPageInner() {
             )}
           </div>
 
-          {/* Pro 版 */}
+          {/* Pro 月繳 */}
           <div className="bg-white rounded-2xl border-2 border-amber-400 p-8 relative shadow-lg">
-            <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-amber-400 text-white text-xs font-bold px-4 py-1 rounded-full">
+            <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-amber-400 text-white text-xs font-bold px-4 py-1 rounded-full whitespace-nowrap">
               推薦方案
             </span>
 
             <div className="mb-6">
-              <p className="text-sm font-semibold text-amber-600 uppercase tracking-wide mb-2">Pro 方案</p>
+              <p className="text-sm font-semibold text-amber-600 uppercase tracking-wide mb-2">Pro 月繳</p>
               <div className="flex items-end gap-1">
                 <span className="text-4xl font-bold text-steel-900">NT$2,490</span>
                 <span className="text-steel-400 mb-1">/月</span>
               </div>
+              <p className="text-xs text-steel-400 mt-1">7 天免費試用，到期再付款</p>
             </div>
 
             <ul className="space-y-3 mb-8">
@@ -167,7 +168,57 @@ function PricingPageInner() {
                 className="btn-accent w-full flex items-center justify-center gap-2"
               >
                 {checkoutLoading && <span className="spinner" />}
-                {checkoutLoading ? '跳轉至付款頁…' : !user ? '請先登入' : '立即升級 Pro'}
+                {checkoutLoading ? '跳轉至付款頁…' : !user ? '請先登入' : '立即升級 Pro（月繳）'}
+              </button>
+            )}
+          </div>
+
+          {/* Pro 年繳 */}
+          <div className="bg-white rounded-2xl border-2 border-emerald-400 p-8 relative shadow-lg">
+            <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-emerald-500 text-white text-xs font-bold px-4 py-1 rounded-full whitespace-nowrap">
+              年繳最划算 · 省 NT$6,000
+            </span>
+
+            <div className="mb-6">
+              <p className="text-sm font-semibold text-emerald-600 uppercase tracking-wide mb-2">Pro 年繳</p>
+              <div className="flex items-end gap-1">
+                <span className="text-4xl font-bold text-steel-900">NT$23,880</span>
+                <span className="text-steel-400 mb-1">/年</span>
+              </div>
+              <p className="text-xs text-steel-400 mt-1">等於每月 NT$1,990，省 20%</p>
+            </div>
+
+            <ul className="space-y-3 mb-8">
+              {[
+                '一切月繳版功能',
+                '✦ AI 報價<strong>無限次數</strong>',
+                '✦ 圖紙 / 3D 檔 AI 精準分析',
+                '✦ PDF 報價單無限匯出',
+                '✦ 優先客服支援',
+                '✦ 鎖定價格，不受漲價影響',
+              ].map((text) => (
+                <li key={text} className="flex items-start gap-2.5 text-sm">
+                  <span className="text-emerald-500 mt-0.5 font-bold">✓</span>
+                  <span
+                    className="text-steel-700"
+                    dangerouslySetInnerHTML={{ __html: text }}
+                  />
+                </li>
+              ))}
+            </ul>
+
+            {planStatus?.is_pro ? (
+              <div className="w-full py-3 rounded-xl bg-green-50 border border-green-200 text-center text-green-700 text-sm font-medium">
+                ✅ 目前已是 Pro 方案
+              </div>
+            ) : (
+              <button
+                onClick={handleUpgrade}
+                disabled={checkoutLoading || !user}
+                className="w-full py-3 rounded-xl font-bold text-sm bg-emerald-500 hover:bg-emerald-400 text-white transition-colors flex items-center justify-center gap-2"
+              >
+                {checkoutLoading && <span className="spinner" />}
+                {!user ? '請先登入' : '立即年繳訂閱'}
               </button>
             )}
           </div>
@@ -180,11 +231,11 @@ function PricingPageInner() {
             {[
               {
                 q: '可以隨時取消嗎？',
-                a: '可以。訂閱期間任何時候都能取消，取消後方案將在當期結束後恢復為免費版。',
+                a: '可以。月繳方案隨時取消，取消後將在當期結束後恢復為免費版。年繳方案於到期後不自動續費。',
               },
               {
                 q: '付款方式有哪些？',
-                a: '透過 Stripe 支援信用卡付款（Visa、Mastercard、JCB 等）。',
+                a: '目前支援藍新金流（NewebPay）信用卡付款（Visa、Mastercard、JCB 等）。未來英文版將加入 PayPal。',
               },
               {
                 q: '免費版的 5 次是怎麼計算的？',
@@ -193,6 +244,10 @@ function PricingPageInner() {
               {
                 q: '升級後立即生效嗎？',
                 a: '付款成功後立即升級，不需等待。若有任何問題請聯絡客服。',
+              },
+              {
+                q: '年繳可以鎖定價格嗎？',
+                a: '是的。年繳方案在合約期間內價格固定，即使日後調漲月費，年繳用戶不受影響，到期後再依當時方案續費。',
               },
             ].map(({ q, a }) => (
               <div key={q} className="bg-white rounded-xl border border-steel-200 p-5">
