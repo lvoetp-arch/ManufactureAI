@@ -14,6 +14,7 @@ from app.models.schemas import (
     PurchaseOrderResponse,
     PurchaseOrderItemResponse,
 )
+from app.services.pdf_fonts import get_chinese_font
 
 router = APIRouter(prefix="/api/purchases", tags=["Purchases"])
 security = HTTPBearer()
@@ -244,76 +245,15 @@ async def download_purchase_pdf(po_id: str, current_user: dict = Depends(get_cur
     )
 
 
-# ── 字型工具函式（purchases + quote_pdf 共用邏輯） ────────────────────────────
-
-def _get_chinese_font() -> str:
-    """
-    取得可用的中文 TTF 字型，回傳 reportlab 字型名稱。
-    優先順序：
-      1. Windows 微軟正黑體 / 新細明體
-      2. Linux/Docker 系統字型
-      3. 動態下載 NotoSansSC（快取於 /tmp）
-      4. fallback Helvetica（無中文，但 PDF 可開）
-    """
-    from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.ttfonts import TTFont
-
-    FONT_NAME = "ChineseFont"
-
-    # 已註冊過就直接回傳
-    try:
-        pdfmetrics.getFont(FONT_NAME)
-        return FONT_NAME
-    except Exception:
-        pass
-
-    # 候選字型路徑
-    candidates = [
-        # Windows
-        r"C:\Windows\Fonts\msjh.ttc",
-        r"C:\Windows\Fonts\msjhbd.ttc",
-        r"C:\Windows\Fonts\mingliu.ttc",
-        r"C:\Windows\Fonts\kaiu.ttf",
-        # Linux / Railway
-        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
-        "/usr/share/fonts/truetype/arphic/uming.ttc",
-        # 快取下載路徑
-        "/tmp/NotoSansSC-Regular.ttf",
-    ]
-
-    for path in candidates:
-        if os.path.exists(path):
-            try:
-                pdfmetrics.registerFont(TTFont(FONT_NAME, path))
-                return FONT_NAME
-            except Exception:
-                continue
-
-    # 動態下載 Noto Sans SC（Google Fonts）
-    try:
-        import urllib.request
-        ttf_path = "/tmp/NotoSansSC-Regular.ttf"
-        url = "https://github.com/googlefonts/noto-cjk/raw/main/Sans/SubsetOTF/TC/NotoSansCJKtc-Regular.otf"
-        urllib.request.urlretrieve(url, ttf_path)
-        pdfmetrics.registerFont(TTFont(FONT_NAME, ttf_path))
-        return FONT_NAME
-    except Exception:
-        pass
-
-    return "Helvetica"
-
-
 def _generate_purchase_pdf(po: PurchaseOrderResponse, user_info: dict) -> bytes:
-    """使用 reportlab 生成採購單 PDF（支援中文 TTF）"""
+    """使用 reportlab 生成採購單 PDF（中文字型由 pdf_fonts 模組提供）"""
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
     from reportlab.lib import colors
     from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, HRFlowable
 
-    font_name = _get_chinese_font()
+    font_name = get_chinese_font()
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
@@ -341,7 +281,6 @@ def _generate_purchase_pdf(po: PurchaseOrderResponse, user_info: dict) -> bytes:
     created = po.created_at.strftime("%Y-%m-%d") if po.created_at else "-"
     company = user_info.get("company_name") or user_info.get("full_name") or "-"
 
-    # 用 ASCII 標籤避免字型問題，值可以是中文（TTF 已載入就能顯示）
     info_data = [
         ["PO No.",   f"PO-{po.id[:8].upper()}",  "Company", company],
         ["Factory",  po.factory_name or "-",       "Date",    created],
