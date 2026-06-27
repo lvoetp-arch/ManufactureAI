@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 load_dotenv()  # 本地開發讀 .env；Railway 直接用環境變數，load_dotenv 無副作用
 from app.core.config import settings
-from app.routers import auth, rfq, options, quote, customers, factories, products, orders, purchases, quote_pdf, finance, email as email_router, stripe as stripe_router, newebpay as newebpay_router
+from app.routers import auth, rfq, options, quote, customers, factories, products, orders, purchases, quote_pdf, finance, email as email_router, stripe as stripe_router, newebpay as newebpay_router, inquiry as inquiry_router
 from app.services.gemini import init_gemini
 init_gemini()
 
@@ -31,6 +31,7 @@ app.include_router(finance.router)
 app.include_router(email_router.router)
 app.include_router(stripe_router.router)
 app.include_router(newebpay_router.router)
+app.include_router(inquiry_router.router)
 
 
 @app.get("/", tags=["Health"])

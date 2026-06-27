@@ -28,6 +28,10 @@ import type {
   EmailLog,
   RFQConfirm,
   StripeStatus,
+  InquiryOrder,
+  InquiryCreate,
+  InquiryReply,
+  QuoteRecord,
 } from '@/types'
 
 // ─── Config ──────────────────────────────────────────────────────────────────
@@ -510,5 +514,58 @@ export const newebpayAPI = {
 
   async getStatus(): Promise<StripeStatus> {
     return apiFetch<StripeStatus>('/api/payment/newebpay/status', {}, true)
+  },
+}
+
+// ─── Inquiry endpoints（詢價單）───────────────────────────────────────────────
+
+export const inquiryAPI = {
+  async list(): Promise<InquiryOrder[]> {
+    return apiFetch<InquiryOrder[]>('/api/inquiry', {}, true)
+  },
+
+  async get(id: string): Promise<InquiryOrder> {
+    return apiFetch<InquiryOrder>(`/api/inquiry/${id}`, {}, true)
+  },
+
+  async create(data: InquiryCreate): Promise<InquiryOrder> {
+    return apiFetch<InquiryOrder>('/api/inquiry', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }, true)
+  },
+
+  async send(id: string): Promise<InquiryOrder> {
+    return apiFetch<InquiryOrder>(`/api/inquiry/${id}/send`, {
+      method: 'PATCH',
+    }, true)
+  },
+
+  async reply(id: string, data: InquiryReply): Promise<{ message: string; inquiry: InquiryOrder; quote_id: string }> {
+    return apiFetch(`/api/inquiry/${id}/reply`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }, true)
+  },
+
+  async reject(id: string): Promise<InquiryOrder> {
+    return apiFetch<InquiryOrder>(`/api/inquiry/${id}/reject`, {
+      method: 'PATCH',
+    }, true)
+  },
+}
+
+// ─── Quotes endpoints（報價單記錄）────────────────────────────────────────────
+
+export const quotesAPI = {
+  async get(id: string): Promise<QuoteRecord> {
+    return apiFetch<QuoteRecord>(`/api/quotes/${id}`, {}, true)
+  },
+
+  async update(id: string, data: Partial<Pick<QuoteRecord, 'final_unit_price' | 'final_total_price' | 'notes'>>): Promise<QuoteRecord> {
+    return apiFetch<QuoteRecord>(`/api/quotes/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }, true)
   },
 }

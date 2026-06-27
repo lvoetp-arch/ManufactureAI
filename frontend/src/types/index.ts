@@ -417,3 +417,51 @@ export interface QuotaErrorDetail {
   limit: number
   plan: string
 }
+
+// ─── Inquiry Order（詢價單）─────────────────────────────────────────────────
+
+export type InquiryStatus = '草稿' | '已送出' | '已簽回' | '已拒絕'
+
+export interface InquiryOrder {
+  id: string
+  user_id: string
+  rfq_id?: string
+  factory_id?: string
+  factory_name?: string
+  product_name?: string
+  status: InquiryStatus
+  sent_at?: string
+  replied_at?: string
+  factory_price?: number
+  notes?: string
+  quote_id?: string
+  created_at: string
+}
+
+export interface InquiryCreate {
+  rfq_id: string
+  factory_id?: string
+  notes?: string
+}
+
+export interface InquiryReply {
+  factory_price: number
+  notes?: string
+}
+
+// ─── Quote Record（報價單記錄，含 locked 欄位）────────────────────────────────
+
+export interface QuoteRecord {
+  id: string
+  user_id: string
+  rfq_id?: string
+  inquiry_order_id?: string
+  locked: boolean
+  unit_price: number
+  total_price: number
+  ai_output?: string
+  final_unit_price?: number
+  final_total_price?: number
+  notes?: string
+  created_at: string
+}
