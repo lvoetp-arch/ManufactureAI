@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ManufactureAI — Concept v2</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  /* ── Theme tokens: default = Dark Violet ── */
+  :root {
+    --bg: #0d0d0f;
+    --card: rgba(255,255,255,0.04);
+    --card-border: rgba(255,255,255,0.08);
+    --sidebar-bg: rgba(255,255,255,0.02);
+    --topbar-bg: rgba(13,13,15,0.85);
+    --primary: #7c6af7;
+    --primary-dim: rgba(124,106,247,0.15);
+    --accent: #4ecdc4;
+    --accent-dim: rgba(78,205,196,0.12);
+    --text-main: #e8e8f0;
+    --text-sub: #6b6b80;
+    --number: #a78bfa;
+    --success: #22c55e;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+    --sidebar-w: 220px;
+    --shadow: rgba(0,0,0,0.4);
+    --input-bg: rgba(255,255,255,0.04);
+  }
+
+  /* ── Theme: Light (日光) ── */
+  [data-theme="light"] {
+    --bg: #f0f2f7;
+    --card: rgba(255,255,255,0.85);
+    --card-border: rgba(0,0,0,0.08);
+    --sidebar-bg: rgba(255,255,255,0.92);
+    --topbar-bg: rgba(240,242,247,0.92);
+    --primary: #6457e8;
+    --primary-dim: rgba(100,87,232,0.12);
+    --accent: #2db8b0;
+    --accent-dim: rgba(45,184,176,0.12);
+    --text-main: #1a1a2e;
+    --text-sub: #7a7a96;
+    --number: #6457e8;
+    --success: #16a34a;
+    --warning: #d97706;
+    --danger: #dc2626;
+    --shadow: rgba(0,0,0,0.12);
+    --input-bg: rgba(0,0,0,0.03);
+  }
+  [data-theme="light"] body { background: var(--bg); }
+  [data-theme="light"] .sidebar { border-right-color: var(--card-border); }
+  [data-theme="light"] .topbar { background: var(--topbar-bg); }
+  [data-theme="light"] .form-select option { background: #fff; color: #1a1a2e; }
+
+  /* ── Theme: Midnight Blue (深海) ── */
+  [data-theme="midnight"] {
+    --bg: #080e1a;
+    --card: rgba(255,255,255,0.04);
+    --card-border: rgba(100,150,255,0.1);
+    --sidebar-bg: rgba(10,18,35,0.95);
+    --topbar-bg: rgba(8,14,26,0.9);
+    --primary: #4a80f5;
+    --primary-dim: rgba(74,128,245,0.15);
+    --accent: #38d9c0;
+    --accent-dim: rgba(56,217,192,0.12);
+    --text-main: #dde6ff;
+    --text-sub: #5a6a90;
+    --number: #7aa3ff;
+    --success: #22c55e;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+    --shadow: rgba(0,0,0,0.6);
+    --input-bg: rgba(255,255,255,0.04);
+  }
+
+  /* ── Theme: Iron Man (鋼鐵人) ── */
+  [data-theme="green"] {
+    --bg: #12151c;
+    --card: rgba(255,255,255,0.04);
+    --card-border: rgba(180,40,40,0.18);
+    --sidebar-bg: rgba(14,17,26,0.98);
+    --topbar-bg: rgba(12,15,22,0.92);
+    --primary: #c0392b;
+    --primary-dim: rgba(192,57,43,0.16);
+    --accent: #b8902a;
+    --accent-dim: rgba(184,144,42,0.14);
+    --text-main: #d8dde8;
+    --text-sub: #5a6278;
+    --number: #e8c060;
+    --success: #3aaa6a;
+    --warning: #b8902a;
+    --danger: #c0392b;
+    --shadow: rgba(0,0,0,0.65);
+    --input-bg: rgba(255,255,255,0.04);
+  }
+
+  /* ── Theme: Cream (米白) ── */
+  [data-theme="rose"] {
+    --bg: #f5f0e8;
+    --card: rgba(255,255,255,0.75);
+    --card-border: rgba(180,160,120,0.18);
+    --sidebar-bg: rgba(248,244,236,0.97);
+    --topbar-bg: rgba(245,240,232,0.94);
+    --primary: #8b6f47;
+    --primary-dim: rgba(139,111,71,0.12);
+    --accent: #c0856a;
+    --accent-dim: rgba(192,133,106,0.12);
+    --text-main: #2c2218;
+    --text-sub: #9a8870;
+    --number: #7a5c38;
+    --success: #3d8b5e;
+    --warning: #c47c2a;
+    --danger: #b94040;
+    --shadow: rgba(100,80,50,0.15);
+    --input-bg: rgba(0,0,0,0.04);
+  }
+  [data-theme="rose"] .form-select option { background: #f5f0e8; color: #2c2218; }
+
+  /* ── Shared fixes ── */
+  .sidebar { background: var(--sidebar-bg) !important; }
+  .topbar  { background: var(--topbar-bg)  !important; }
+  .form-input, .form-select, .form-textarea { background: var(--input-bg) !important; }
+
+  /* ── Theme Switcher UI ── */
+  .theme-fab {
+    position: fixed; bottom: 28px; right: 28px; z-index: 999;
+    width: 44px; height: 44px; border-radius: 50%;
+    background: var(--primary); box-shadow: 0 4px 20px var(--shadow);
+    border: none; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    font-size: 20px; transition: transform .2s, box-shadow .2s;
+  }
+  .theme-fab:hover { transform: scale(1.1); box-shadow: 0 6px 28px var(--shadow); }
+  .theme-panel {
+    position: fixed; bottom: 82px; right: 28px; z-index: 998;
+    background: #18181f; border: 1px solid var(--card-border); border-radius: 16px;
+    padding: 18px; width: 260px; box-shadow: 0 12px 48px rgba(0,0,0,0.6);
+    display: none; backdrop-filter: blur(20px);
+  }
+  [data-theme="light"] .theme-panel { background: #fff; }
+  .theme-panel.open { display: block; animation: fadeUp .2s ease; }
+  @keyframes fadeUp { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+  .theme-panel-title { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-sub); margin-bottom: 14px; }
+  .theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .theme-option { border-radius: 10px; padding: 10px 12px; cursor: pointer; border: 2px solid transparent; transition: all .15s; position: relative; }
+  .theme-option:hover { border-color: var(--primary); }
+  .theme-option.active { border-color: var(--primary); }
+  .theme-option.active::after { content: '✓'; position: absolute; top: 6px; right: 8px; font-size: 11px; font-weight: 700; color: var(--primary); }
+  .theme-swatch { display: flex; gap: 4px; margin-bottom: 6px; }
+  .swatch { width: 16px; height: 16px; border-radius: 50%; }
+  .theme-name { font-size: 12px; font-weight: 600; color: var(--text-main); }
+  .theme-desc { font-size: 10px; color: var(--text-sub); margin-top:1px; }
+
+  body { background:var(--bg); color:var(--text-main); font-family:'Segoe UI',system-ui,sans-serif; font-size:14px; min-height:100vh; }
+  .app { display:flex; min-height:100vh; }
+
+  .sidebar { width:var(--sidebar-w); border-right:1px solid var(--card-border); display:flex; flex-direction:column; position:fixed; top:0; left:0; bottom:0; z-index:100; }
+  .sidebar-logo { padding:20px 20px 16px; border-bottom:1px solid var(--card-border); }
+  .logo-mark { display:flex; align-items:center; gap:10px; }
+  .logo-icon { width:32px; height:32px; background:linear-gradient(135deg,var(--primary),var(--accent)); border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:16px; }
+  .logo-text { font-size:15px; font-weight:700; }
+  .logo-sub { font-size:10px; color:var(--text-sub); margin-top:1px; }
+  .sidebar-nav { padding:12px 10px; flex:1; overflow-y:auto; }
+  .nav-section { margin-bottom:20px; }
+  .nav-label { font-size:10px; font-weight:600; letter-spacing:.08em; color:var(--text-sub); text-transform:uppercase; padding:0 10px 8px; }
+  .nav-item { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:8px; cursor:pointer; color:var(--text-sub); transition:all .15s; font-size:13px; }
+  .nav-item:hover { background:var(--card); color:var(--text-main); }
+  .nav-item.active { background:var(--primary-dim); color:var(--primary); }
+  .nav-badge { margin-left:auto; background:var(--danger); color:#fff; font-size:10px; font-weight:700; padding:1px 6px; border-radius:10px; }
+  .sidebar-footer { padding:14px 16px; border-top:1px solid var(--card-border); }
+  .user-row { display:flex; align-items:center; gap:10px; }
+  .avatar { width:32px; height:32px; border-radius:50%; background:linear-gradient(135deg,var(--primary),var(--accent)); display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; color:#fff; }
+  .user-name { font-size:13px; font-weight:600; }
+  .user-plan { font-size:10px; color:var(--accent); background:var(--accent-dim); padding:1px 6px; border-radius:4px; }
+
+  .main { margin-left:var(--sidebar-w); flex:1; display:flex; flex-direction:column; }
+  .topbar { height:56px; border-bottom:1px solid var(--card-border); display:flex; align-items:center; padding:0 24px; gap:16px; position:sticky; top:0; z-index:50; }
+  .topbar-title { font-size:16px; font-weight:600; }
+  .topbar-spacer { flex:1; }
+  .topbar-search { display:flex; align-items:center; gap:8px; background:var(--card); border:1px solid var(--card-border); border-radius:8px; padding:6px 12px; color:var(--text-sub); font-size:13px; }
+  .btn { padding:7px 16px; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; border:none; transition:all .15s; }
+  .btn-primary { background:var(--primary); color:#fff; }
+  .btn-ghost { background:var(--card); color:var(--text-main); border:1px solid var(--card-border); }
+  .btn-sm { padding:4px 10px; font-size:12px; }
+  .content { padding:24px; flex:1; }
+
+  .tab-nav { display:flex; gap:4px; background:var(--card); border:1px solid var(--card-border); border-radius:10px; padding:4px; width:fit-content; margin-bottom:24px; }
+  .tab-btn { padding:7px 18px; border-radius:7px; font-size:13px; font-weight:500; cursor:pointer; border:none; background:transparent; color:var(--text-sub); transition:all .15s; }
+  .tab-btn.active { background:var(--primary); color:#fff; box-shadow:0 2px 8px rgba(124,106,247,.4); }
+  .tab-panel { display:none; }
+  .tab-panel.active { display:block; }
+
+  .card { background:var(--card); border:1px solid var(--card-border); border-radius:12px; }
+  .card-header { display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid var(--card-border); }
+  .card-title { font-size:14px; font-weight:600; }
+  .card-sub { font-size:12px; color:var(--text-sub); margin-top:2px; }
+
+  .stat-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:24px; }
+  .stat-card { padding:20px; }
+  .stat-label { font-size:12px; color:var(--text-sub); margin-bottom:10px; display:flex; align-items:center; gap:6px; }
+  .dot { width:6px; height:6px; border-radius:50%; }
+  .stat-value { font-size:28px; font-weight:700; color:var(--number); letter-spacing:-1px; }
+  .stat-unit { font-size:14px; color:var(--text-sub); margin-left:4px; }
+  .stat-change { margin-top:8px; font-size:12px; }
+  .up { color:var(--success); } .dn { color:var(--danger); }
+
+  .charts-grid { display:grid; grid-template-columns:2fr 1fr; gap:16px; margin-bottom:24px; }
+  .bottom-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+
+  table { width:100%; border-collapse:collapse; }
+  th { font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:var(--text-sub); padding:10px 16px; text-align:left; border-bottom:1px solid var(--card-border); }
+  td { padding:11px 16px; border-bottom:1px solid rgba(255,255,255,.03); font-size:13px; }
+  tr:last-child td { border-bottom:none; }
+
+  .pill { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:20px; font-size:11px; font-weight:600; }
+  .pill-success { background:rgba(34,197,94,.12); color:#22c55e; }
+  .pill-warning { background:rgba(245,158,11,.12); color:#f59e0b; }
+  .pill-danger  { background:rgba(239,68,68,.12);  color:#ef4444; }
+  .pill-info    { background:var(--primary-dim); color:var(--primary); }
+  .pill-neutral { background:rgba(107,107,128,.15); color:var(--text-sub); }
+
+  .scroll { overflow-y:auto; }
+  .scroll::-webkit-scrollbar { width:4px; }
+  .scroll::-webkit-scrollbar-thumb { background:rgba(255,255,255,.1); border-radius:2px; }
+
+  .form-group { margin-bottom:16px; }
+  .form-label { font-size:12px; font-weight:600; color:var(--text-sub); margin-bottom:6px; display:block; }
+  .form-input,.form-select,.form-textarea { width:100%; border:1px solid var(--card-border); border-radius:8px; padding:9px 12px; color:var(--text-main); font-size:13px; font-family:inherit; outline:none; }
+  .form-input:focus,.form-select:focus { border-color:var(--primary); }
+  .form-textarea { min-height:80px; resize:vertical; }
+  .form-select option { background:#1a1a2e; }
+  .form-grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .form-grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+
+  .ai-layout { display:grid; grid-template-columns:380px 1fr; gap:20px; height:calc(100vh - 170px); }
+  .email-banner { background:linear-gradient(135deg,rgba(78,205,196,.1),rgba(124,106,247,.1)); border:1px solid rgba(78,205,196,.2); border-radius:10px; padding:12px 16px; margin-bottom:20px; display:flex; align-items:center; gap:12px; }
+  .spec-row { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid rgba(255,255,255,.04); font-size:13px; }
+  .spec-row:last-child { border-bottom:none; }
+  .spec-key { color:var(--text-sub); }
+  .divider { height:1px; background:var(--card-border); margin:16px 0; }
+  .price-box { background:linear-gradient(135deg,var(--primary-dim),rgba(124,106,247,.08)); border:1px solid rgba(124,106,247,.2); border-radius:10px; padding:16px; text-align:center; }
+  .price-amount { font-size:32px; font-weight:800; color:var(--number); letter-spacing:-1.5px; }
+
+  .frank { display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid rgba(255,255,255,.04); }
+  .frank:last-child { border-bottom:none; }
+  .fnum { width:24px; height:24px; border-radius:6px; background:var(--primary-dim); color:var(--primary); font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+
+  .rfq-layout { display:grid; grid-template-columns:1fr 1fr; gap:20px; height:calc(100vh - 170px); }
+  .email-item { display:flex; gap:14px; padding:14px 20px; border-bottom:1px solid rgba(255,255,255,.04); cursor:pointer; transition:background .1s; }
+  .email-item:hover { background:rgba(255,255,255,.03); }
+  .email-item.unread { border-left:3px solid var(--primary); }
+  .edot { width:8px; height:8px; border-radius:50%; margin-top:5px; flex-shrink:0; }
+
+  .orders-layout { display:grid; grid-template-columns:1fr 380px; gap:20px; height:calc(100vh - 170px); }
+  .order-row { display:flex; align-items:center; padding:14px 20px; gap:14px; border-bottom:1px solid rgba(255,255,255,.04); cursor:pointer; transition:background .1s; }
+  .order-row:hover { background:rgba(255,255,255,.03); }
+  .order-row.sel { background:var(--primary-dim); border-left:3px solid var(--primary); }
+  .order-id { font-size:12px; font-weight:700; color:var(--number); width:90px; }
+
+  .step-flow { display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  .step { display:flex; align-items:center; gap:4px; font-size:11px; }
+  .sdot { width:8px; height:8px; border-radius:50%; background:rgba(255,255,255,.1); }
+  .step.done .sdot { background:var(--success); }
+  .step.cur .sdot  { background:var(--primary); box-shadow:0 0 8px var(--primary); }
+  .slabel { color:var(--text-sub); }
+  .step.done .slabel { color:var(--success); }
+  .step.cur .slabel { color:var(--text-main); font-weight:600; }
+  .sarrow { color:rgba(255,255,255,.15); font-size:10px; }
+  .pbar { height:4px; background:rgba(255,255,255,.06); border-radius:2px; overflow:hidden; margin-top:10px; }
+  .pfill { height:100%; border-radius:2px; background:linear-gradient(90deg,var(--primary),var(--accent)); }
+
+  .drow { display:flex; justify-content:space-between; font-size:13px; padding:5px 0; }
+  .drow .k { color:var(--text-sub); }
+  .dsec { padding:14px 0; border-bottom:1px solid rgba(255,255,255,.05); }
+  .dsec:last-child { border-bottom:none; }
+  .sec-title { font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--text-sub); margin-bottom:10px; }
+
+  .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.65); z-index:200; display:none; align-items:center; justify-content:center; }
+  .modal-overlay.open { display:flex; }
+  .modal { background:#18181f; border:1px solid var(--card-border); border-radius:16px; padding:28px; width:480px; max-width:90vw; }
+  .modal-title { font-size:17px; font-weight:700; margin-bottom:6px; }
+  .modal-sub { font-size:13px; color:var(--text-sub); margin-bottom:20px; }
+  .modal-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:20px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<nav class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-mark">
+      <div class="logo-icon">⚡</div>
+      <div><div class="logo-text">ManufactureAI</div><div class="logo-sub">Taiwan ERP Platform</div></div>
+    </div>
+  </div>
+  <div class="sidebar-nav scroll">
+    <div class="nav-section">
+      <div class="nav-label">主要功能</div>
+      <div class="nav-item active" onclick="sw('dashboard')"><span>📊</span> 總覽 Dashboard</div>
+      <div class="nav-item" onclick="sw('aiquote')"><span>🤖</span> AI 報價</div>
+      <div class="nav-item" onclick="sw('rfq')"><span>📧</span> 詢價管理 <span class="nav-badge">7</span></div>
+      <div class="nav-item" onclick="sw('orders')"><span>📦</span> 訂單總覽</div>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">業務管理</div>
+      <div class="nav-item"><span>🏭</span> 工廠管理</div>
+      <div class="nav-item"><span>👥</span> 客戶管理</div>
+      <div class="nav-item"><span>🛒</span> 採購單</div>
+      <div class="nav-item"><span>📦</span> 庫存管理</div>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">財務</div>
+      <div class="nav-item"><span>💰</span> 財務總覽</div>
+      <div class="nav-item"><span>🧾</span> 應收帳款</div>
+      <div class="nav-item"><span>📑</span> PDF 報價單</div>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">設定</div>
+      <div class="nav-item"><span>⚙️</span> 帳號設定</div>
+      <div class="nav-item"><span>🔗</span> Gmail 綁定</div>
+    </div>
+  </div>
+  <div class="sidebar-footer">
+    <div class="user-row">
+      <div class="avatar">王</div>
+      <div style="flex:1"><div class="user-name">王大明</div><span class="user-plan">Pro 方案</span></div>
+      <span style="cursor:pointer;color:var(--text-sub)">↗</span>
+    </div>
+  </div>
+</nav>
+
+<div class="main">
+  <div class="topbar">
+    <div class="topbar-title" id="ttitle">總覽 Dashboard</div>
+    <div class="topbar-spacer"></div>
+    <div class="topbar-search">🔍 <span>搜尋訂單、客戶、料號…</span></div>
+    <span style="cursor:pointer;font-size:18px;position:relative">🔔<span style="position:absolute;top:-4px;right:-4px;width:14px;height:14px;border-radius:50%;background:var(--danger);font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid var(--bg)">3</span></span>
+    <button class="btn btn-primary" onclick="sw('aiquote')">＋ 新增報價</button>
+  </div>
+
+  <div class="content">
+    <div class="tab-nav">
+      <button class="tab-btn active" onclick="sw('dashboard')">📊 Dashboard</button>
+      <button class="tab-btn" onclick="sw('aiquote')">🤖 AI 報價</button>
+      <button class="tab-btn" onclick="sw('rfq')">📧 詢價管理</button>
+      <button class="tab-btn" onclick="sw('orders')">📦 訂單總覽</button>
+    </div>
+
+    <!-- Tab 1: Dashboard -->
+    <div class="tab-panel active" id="tab-dashboard">
+      <div class="stat-grid">
+        <div class="card stat-card"><div class="stat-label"><span class="dot" style="background:var(--primary)"></span>本月 RFQ</div><div class="stat-value">127<span class="stat-unit">件</span></div><div class="stat-change up">▲ 23% vs 上月</div></div>
+        <div class="card stat-card"><div class="stat-label"><span class="dot" style="background:var(--accent)"></span>報價金額</div><div class="stat-value">NT$<span style="font-size:24px">4.8M</span></div><div class="stat-change up">▲ 11% vs 上月</div></div>
+        <div class="card stat-card"><div class="stat-label"><span class="dot" style="background:#22c55e"></span>成交率</div><div class="stat-value">38<span class="stat-unit">%</span></div><div class="stat-change dn">▼ 2% vs 上月</div></div>
+        <div class="card stat-card"><div class="stat-label"><span class="dot" style="background:#f59e0b"></span>待處理信件</div><div class="stat-value">7<span class="stat-unit">封</span></div><div class="stat-change up">📧 3封今日新進</div></div>
+      </div>
+      <div class="charts-grid">
+        <div class="card">
+          <div class="card-header"><div><div class="card-title">RFQ 趨勢</div><div class="card-sub">近 12 個月</div></div><select class="form-select" style="width:auto;padding:5px 10px;font-size:12px;"><option>2024–2025</option></select></div>
+          <div style="padding:16px 20px 10px">
+            <svg viewBox="0 0 540 150" width="100%" style="overflow:visible">
+              <defs>
+                <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#7c6af7" stop-opacity=".35"/><stop offset="100%" stop-color="#7c6af7" stop-opacity="0"/></linearGradient>
+                <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#4ecdc4" stop-opacity=".25"/><stop offset="100%" stop-color="#4ecdc4" stop-opacity="0"/></linearGradient>
+              </defs>
+              <line x1="0" y1="0" x2="540" y2="0" stroke="rgba(255,255,255,.04)"/><line x1="0" y1="37" x2="540" y2="37" stroke="rgba(255,255,255,.04)"/><line x1="0" y1="75" x2="540" y2="75" stroke="rgba(255,255,255,.04)"/><line x1="0" y1="113" x2="540" y2="113" stroke="rgba(255,255,255,.04)"/>
+              <path d="M0,110 L49,95 L98,85 L147,75 L196,63 L245,50 L294,55 L343,40 L392,26 L441,36 L490,20 L540,10 L540,150 L0,150Z" fill="url(#g1)"/>
+              <path d="M0,128 L49,118 L98,110 L147,102 L196,92 L245,87 L294,82 L343,78 L392,68 L441,73 L490,58 L540,48 L540,150 L0,150Z" fill="url(#g2)"/>
+              <polyline points="0,110 49,95 98,85 147,75 196,63 245,50 294,55 343,40 392,26 441,36 490,20 540,10" fill="none" stroke="#7c6af7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <polyline points="0,128 49,118 98,110 147,102 196,92 245,87 294,82 343,78 392,68 441,73 490,58 540,48" fill="none" stroke="#4ecdc4" stroke-width="2" stroke-dasharray="5,3" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="540" cy="10" r="4" fill="#7c6af7"/><circle cx="540" cy="48" r="4" fill="#4ecdc4"/>
+              <text x="0" y="148" fill="#6b6b80" font-size="9" font-family="sans-serif">7月</text><text x="49" y="148" fill="#6b6b80" font-size="9" font-family="sans-serif">8月</text><text x="98" y="148" fill="#6b6b80" font-size="9" font-family="sans-serif">9月</text><text x="140" y="148" fill="#6b6b80" font-size="9" font-family="sans-serif">10月</text><text x="189" y="148" fill="#6b6b80" font-size="9" font-family="sans-serif">11月</text><text x="238" y="148" fill="#6b6b80" font-size="9" font-family="sans-serif">12月</text><text x="287" y="148" fill="#6b6b80" font-size="9" font-family="sans-serif">1月</text><text x="336" y="148" fill="#6b6b80" font-size="9" font-family="sans-serif">2月</text><text x="385" y="148" fill="#6b6b80" font-size="9" font-family="sans-serif">3月</text><text x="434" y="148" fill="#6b6b80" font-size="9" font-family="sans-serif">4月</text><text x="483" y="148" fill="#6b6b80" font-size="9" font-family="sans-serif">5月</text><text x="530" y="148" fill="#6b6b80" font-size="9" font-family="sans-serif">6月</text>
+            </svg>
+            <div style="display:flex;gap:20px;margin-top:8px">
+              <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-sub)"><div style="width:18px;height:2px;background:var(--primary);border-radius:2px"></div>詢價件數</div>
+              <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-sub)"><div style="width:18px;height:1px;border-top:2px dashed var(--accent)"></div>成交件數</div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div><div class="card-title">熱門產品</div><div class="card-sub">本季詢價分佈</div></div></div>
+          <div style="display:flex;align-items:center;gap:20px;padding:16px 20px">
+            <svg width="120" height="120" viewBox="0 0 120 120" style="flex-shrink:0">
+              <circle cx="60" cy="60" r="46" fill="none" stroke="rgba(255,255,255,.04)" stroke-width="22"/>
+              <circle cx="60" cy="60" r="46" fill="none" stroke="#7c6af7" stroke-width="22" stroke-dasharray="101 188" stroke-dashoffset="0" transform="rotate(-90 60 60)"/>
+              <circle cx="60" cy="60" r="46" fill="none" stroke="#4ecdc4" stroke-width="22" stroke-dasharray="78 211" stroke-dashoffset="-101" transform="rotate(-90 60 60)"/>
+              <circle cx="60" cy="60" r="46" fill="none" stroke="#f59e0b" stroke-width="22" stroke-dasharray="58 231" stroke-dashoffset="-179" transform="rotate(-90 60 60)"/>
+              <circle cx="60" cy="60" r="46" fill="none" stroke="#6b6b80" stroke-width="22" stroke-dasharray="52 237" stroke-dashoffset="-237" transform="rotate(-90 60 60)"/>
+              <text x="60" y="57" text-anchor="middle" fill="#e8e8f0" font-size="15" font-weight="700" font-family="sans-serif">127</text>
+              <text x="60" y="71" text-anchor="middle" fill="#6b6b80" font-size="9" font-family="sans-serif">件詢價</text>
+            </svg>
+            <div style="flex:1">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:9px;font-size:12px"><div style="width:8px;height:8px;border-radius:50%;background:#7c6af7;flex-shrink:0"></div><span style="flex:1">CNC零件</span><span style="font-weight:600;color:var(--number)">35%</span></div>
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:9px;font-size:12px"><div style="width:8px;height:8px;border-radius:50%;background:#4ecdc4;flex-shrink:0"></div><span style="flex:1">鈑金件</span><span style="font-weight:600;color:var(--number)">27%</span></div>
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:9px;font-size:12px"><div style="width:8px;height:8px;border-radius:50%;background:#f59e0b;flex-shrink:0"></div><span style="flex:1">塑料件</span><span style="font-weight:600;color:var(--number)">20%</span></div>
+              <div style="display:flex;align-items:center;gap:8px;font-size:12px"><div style="width:8px;height:8px;border-radius:50%;background:#6b6b80;flex-shrink:0"></div><span style="flex:1">其他</span><span style="font-weight:600;color:var(--number)">18%</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="bottom-grid">
+        <div class="card">
+          <div class="card-header"><div class="card-title">工廠表現排行 Top 5</div><button class="btn btn-ghost btn-sm">查看全部</button></div>
+          <div style="padding:8px 20px 16px">
+            <div class="frank"><div class="fnum" style="background:rgba(167,139,250,.2);color:#a78bfa">1</div><div style="flex:1"><div style="font-size:13px;font-weight:600">精密科技股份</div><div style="font-size:11px;color:var(--text-sub)">CNC · 台中 · 92% 準時</div></div><div style="font-weight:700;color:var(--number)">98<span style="font-size:10px;color:var(--text-sub)">/100</span></div></div>
+            <div class="frank"><div class="fnum">2</div><div style="flex:1"><div style="font-size:13px;font-weight:600">億隆金屬</div><div style="font-size:11px;color:var(--text-sub)">鈑金 · 新北 · 89% 準時</div></div><div style="font-weight:700;color:var(--number)">94</div></div>
+            <div class="frank"><div class="fnum">3</div><div style="flex:1"><div style="font-size:13px;font-weight:600">騰飛塑膠</div><div style="font-size:11px;color:var(--text-sub)">射出 · 桃園 · 85% 準時</div></div><div style="font-weight:700;color:var(--number)">89</div></div>
+            <div class="frank"><div class="fnum">4</div><div style="flex:1"><div style="font-size:13px;font-weight:600">台南特殊機件</div><div style="font-size:11px;color:var(--text-sub)">精密 · 台南 · 88% 準時</div></div><div style="font-weight:700;color:var(--number)">87</div></div>
+            <div class="frank"><div class="fnum">5</div><div style="flex:1"><div style="font-size:13px;font-weight:600">新益電子零件</div><div style="font-size:11px;color:var(--text-sub)">PCB · 高雄 · 82% 準時</div></div><div style="font-weight:700;color:var(--number)">83</div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">最近詢價單</div><button class="btn btn-ghost btn-sm" onclick="sw('rfq')">全部 →</button></div>
+          <table>
+            <thead><tr><th>單號</th><th>客戶</th><th>金額</th><th>狀態</th></tr></thead>
+            <tbody>
+              <tr><td style="color:var(--number);font-weight:600">RFQ-1247</td><td>台灣電子</td><td>NT$82,000</td><td><span class="pill pill-info">AI報價中</span></td></tr>
+              <tr><td style="color:var(--number);font-weight:600">RFQ-1246</td><td>鴻海精密</td><td>NT$240,000</td><td><span class="pill pill-success">已報價</span></td></tr>
+              <tr><td style="color:var(--number);font-weight:600">RFQ-1245</td><td>友達光電</td><td>NT$58,500</td><td><span class="pill pill-warning">待確認</span></td></tr>
+              <tr><td style="color:var(--number);font-weight:600">RFQ-1244</td><td>大立電子</td><td>NT$17,200</td><td><span class="pill pill-success">已成交</span></td></tr>
+              <tr><td style="color:var(--number);font-weight:600">RFQ-1243</td><td>聯發科</td><td>NT$129,000</td><td><span class="pill pill-danger">已流失</span></td></tr>
+              <tr><td style="color:var(--number);font-weight:600">RFQ-1242</td><td>奇美實業</td><td>NT$44,800</td><td><span class="pill pill-warning">待確認</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 2: AI Quote -->
+    <div class="tab-panel" id="tab-aiquote">
+      <div class="email-banner">
+        <span style="font-size:20px">📧</span>
+        <div style="font-size:12px;flex:1">規格已從信件自動帶入：<span style="color:var(--accent);font-weight:600">hong_wei@precision-tw.com.tw</span> — 2025/06/27 09:41<br><span style="color:var(--text-sub)">主旨：RFQ - CNC 鋁件 A6061 x 500pcs 急件</span></div>
+        <button class="btn btn-ghost btn-sm">清除</button>
+      </div>
+      <div class="ai-layout">
+        <div class="card scroll" style="overflow-y:auto">
+          <div class="card-header"><div class="card-title">零件規格輸入</div><span class="pill pill-info">從 Gmail 帶入</span></div>
+          <div style="padding:20px">
+            <div class="form-group"><label class="form-label">料號 / 品名</label><input class="form-input" value="AL-6061-T6 精密轉接座"/></div>
+            <div class="form-grid2"><div class="form-group"><label class="form-label">材質</label><select class="form-select"><option>鋁 6061-T6</option><option>鋁 7075</option><option>不鏽鋼 304</option></select></div><div class="form-group"><label class="form-label">表面處理</label><select class="form-select"><option>陽極氧化（黑）</option><option>自然陽極</option><option>電鍍鎳</option></select></div></div>
+            <div class="form-grid3"><div class="form-group"><label class="form-label">長 (mm)</label><input class="form-input" value="85.0"/></div><div class="form-group"><label class="form-label">寬 (mm)</label><input class="form-input" value="42.5"/></div><div class="form-group"><label class="form-label">高 (mm)</label><input class="form-input" value="30.0"/></div></div>
+            <div class="form-group"><label class="form-label">公差要求</label><select class="form-select"><option>±0.05mm（精密）</option><option>±0.1mm（標準）</option></select></div>
+            <div class="form-grid2"><div class="form-group"><label class="form-label">數量</label><input class="form-input" value="500"/></div><div class="form-group"><label class="form-label">交期（天）</label><input class="form-input" value="21"/></div></div>
+            <div class="form-group"><label class="form-label">備註</label><textarea class="form-textarea">需附 CoC 材質證書，含包裝費。STEP 檔案已附件。</textarea></div>
+            <div class="form-grid2" style="margin-top:8px"><button class="btn btn-ghost" style="width:100%">上傳 STEP 📎</button><button class="btn btn-primary" style="width:100%">🤖 AI 分析報價</button></div>
+          </div>
+        </div>
+        <div class="card scroll" style="overflow-y:auto">
+          <div class="card-header"><div><div class="card-title">🤖 AI 分析結果</div><div class="card-sub">Gemini 2.5 Flash · 信心度 94%</div></div><span class="pill pill-success">分析完成</span></div>
+          <div style="padding:20px">
+            <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-sub);margin-bottom:10px">解析規格確認</div>
+            <div class="spec-row"><span class="spec-key">加工方式</span><span style="font-weight:600">CNC 5軸銑削</span></div>
+            <div class="spec-row"><span class="spec-key">估計重量</span><span style="font-weight:600">~0.82 kg/pcs</span></div>
+            <div class="spec-row"><span class="spec-key">難度評估</span><span style="font-weight:600;color:#f59e0b">中高難度 ★★★☆</span></div>
+            <div class="spec-row"><span class="spec-key">建議工廠</span><span style="font-weight:600;color:var(--accent)">精密科技、億隆金屬</span></div>
+            <div class="divider"></div>
+            <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-sub);margin-bottom:10px">建議報價</div>
+            <div class="price-box"><div style="font-size:11px;color:var(--text-sub);margin-bottom:4px">每件單價</div><div class="price-amount"><span style="font-size:14px;color:var(--text-sub)">NT$</span> 284</div><div style="font-size:12px;color:var(--text-sub);margin-top:4px">合理範圍 NT$260 – NT$320</div></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px">
+              <div class="card" style="padding:14px;text-align:center"><div style="font-size:11px;color:var(--text-sub);margin-bottom:4px">500件總價</div><div style="font-size:20px;font-weight:800;color:var(--number)">NT$142,000</div></div>
+              <div class="card" style="padding:14px;text-align:center"><div style="font-size:11px;color:var(--text-sub);margin-bottom:4px">毛利估算</div><div style="font-size:20px;font-weight:800;color:#22c55e">28.4%</div></div>
+            </div>
+            <div class="divider"></div>
+            <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-sub);margin-bottom:10px">費用拆解</div>
+            <div class="spec-row"><span class="spec-key">材料費</span><span style="font-weight:600">NT$88 / pcs</span></div>
+            <div class="spec-row"><span class="spec-key">加工費</span><span style="font-weight:600">NT$145 / pcs</span></div>
+            <div class="spec-row"><span class="spec-key">陽極處理</span><span style="font-weight:600">NT$28 / pcs</span></div>
+            <div class="spec-row"><span class="spec-key">包材運費</span><span style="font-weight:600">NT$8 / pcs</span></div>
+            <div class="spec-row" style="border-top:1px solid var(--card-border);margin-top:6px;padding-top:10px"><span class="spec-key">合計（含利潤）</span><span style="font-weight:600;color:var(--primary)">NT$284 / pcs</span></div>
+            <div class="divider"></div>
+            <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-sub);margin-bottom:8px">AI 備忘</div>
+            <div style="font-size:12px;color:var(--text-sub);line-height:1.7;background:rgba(255,255,255,.03);padding:12px;border-radius:8px;border:1px solid var(--card-border)">同客戶上次訂購 AL-6061（RFQ-1198），當時單價 NT$310，本次數量增加建議微降。競爭報價約 NT$270–300，定在 NT$284 兼顧毛利與競爭力。</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px"><button class="btn btn-ghost" style="width:100%">📄 產生 PDF 報價單</button><button class="btn btn-primary" style="width:100%">✉️ 回覆客戶</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 3: RFQ -->
+    <div class="tab-panel" id="tab-rfq">
+      <div class="rfq-layout">
+        <div class="card" style="display:flex;flex-direction:column;overflow:hidden">
+          <div class="card-header"><div class="card-title">信件 RFQ 列表</div><div style="display:flex;gap:8px"><span class="pill pill-info">已清洗 18</span><span class="pill pill-warning">待處理 7</span></div></div>
+          <div style="padding:10px 20px;border-bottom:1px solid var(--card-border);display:flex;gap:8px"><button class="btn btn-ghost btn-sm" style="background:var(--primary-dim);color:var(--primary);border-color:rgba(124,106,247,.3)">全部</button><button class="btn btn-ghost btn-sm">待處理</button><button class="btn btn-ghost btn-sm">已清洗</button><button class="btn btn-ghost btn-sm">已建立 RFQ</button></div>
+          <div class="scroll" style="flex:1;overflow-y:auto">
+            <div class="email-item unread" onclick="openModal()"><div class="edot" style="background:var(--primary)"></div><div style="flex:1"><div style="font-size:13px;font-weight:600">hong_wei@precision-tw.com.tw <span class="pill pill-warning" style="margin-left:6px">待處理</span></div><div style="font-size:12px;color:var(--text-sub);margin-top:2px">RFQ - CNC 鋁件 A6061 x 500pcs 急件</div><div style="font-size:11px;color:var(--text-sub);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px">Hi，需要報 CNC 鋁合金轉接座 x 500pcs，材質 6061-T6，陽極黑，公差 ±0.05…</div></div><div style="font-size:11px;color:var(--text-sub);white-space:nowrap">09:41</div></div>
+            <div class="email-item unread" onclick="openModal()"><div class="edot" style="background:var(--primary)"></div><div style="flex:1"><div style="font-size:13px;font-weight:600">sarah.chen@techflex.tw <span class="pill pill-warning" style="margin-left:6px">待處理</span></div><div style="font-size:12px;color:var(--text-sub);margin-top:2px">詢價-不鏽鋼外殼沖壓件 x 200pcs</div><div style="font-size:11px;color:var(--text-sub);margin-top:2px">SUS304 沖壓件，厚度 1.5mm，120x80mm，需鏡面拋光…</div></div><div style="font-size:11px;color:var(--text-sub);white-space:nowrap">08:23</div></div>
+            <div class="email-item unread" onclick="openModal()"><div class="edot" style="background:var(--primary)"></div><div style="flex:1"><div style="font-size:13px;font-weight:600">jack.liu@globalparts.com <span class="pill pill-warning" style="margin-left:6px">待處理</span></div><div style="font-size:12px;color:var(--text-sub);margin-top:2px">Urgent: Plastic housing injection x 1000pcs</div><div style="font-size:11px;color:var(--text-sub);margin-top:2px">ABS plastic injection molded housing, black, 150x90x45mm…</div></div><div style="font-size:11px;color:var(--text-sub);white-space:nowrap">昨天</div></div>
+            <div class="email-item"><div class="edot" style="background:transparent;border:1px solid rgba(255,255,255,.15)"></div><div style="flex:1"><div style="font-size:13px">peter.wu@foxconn-parts.com.tw <span class="pill pill-info" style="margin-left:6px">已建 RFQ-1246</span></div><div style="font-size:12px;color:var(--text-sub);margin-top:2px">詢價 - 精密齒輪組 CNC 加工 x 50組</div></div><div style="font-size:11px;color:var(--text-sub)">昨天</div></div>
+            <div class="email-item"><div class="edot" style="background:transparent;border:1px solid rgba(255,255,255,.15)"></div><div style="flex:1"><div style="font-size:13px">amy.lee@auoptronics.tw <span class="pill pill-info" style="margin-left:6px">已建 RFQ-1245</span></div><div style="font-size:12px;color:var(--text-sub);margin-top:2px">RE: 光學支架詢價 x 300pcs</div></div><div style="font-size:11px;color:var(--text-sub)">06/25</div></div>
+            <div class="email-item"><div class="edot" style="background:transparent;border:1px solid rgba(255,255,255,.15)"></div><div style="flex:1"><div style="font-size:13px">buyer@mega-electronic.com <span class="pill pill-success" style="margin-left:6px">已清洗</span></div><div style="font-size:12px;color:var(--text-sub);margin-top:2px">零件詢價 - 鋁擠型散熱片 x 1000pcs</div></div><div style="font-size:11px;color:var(--text-sub)">06/24</div></div>
+            <div class="email-item"><div class="edot" style="background:transparent;border:1px solid rgba(255,255,255,.15)"></div><div style="flex:1"><div style="font-size:13px">quote@toptech.com.tw <span class="pill pill-neutral" style="margin-left:6px">非 RFQ</span></div><div style="font-size:12px;color:var(--text-sub);margin-top:2px">【廣告】工廠推薦合作洽詢</div></div><div style="font-size:11px;color:var(--text-sub)">06/23</div></div>
+          </div>
+        </div>
+        <div class="card" style="display:flex;flex-direction:column;overflow:hidden">
+          <div class="card-header"><div><div class="card-title">RFQ-1247 — AI 解析結果</div><div class="card-sub">hong_wei@precision-tw.com.tw · 09:41</div></div><button class="btn btn-primary btn-sm" onclick="openModal()">建立 RFQ</button></div>
+          <div class="scroll" style="flex:1;overflow-y:auto;padding:20px">
+            <div style="background:rgba(78,205,196,.06);border:1px solid rgba(78,205,196,.15);border-radius:10px;padding:14px;margin-bottom:16px">
+              <div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin-bottom:10px">🤖 Gemini 解析完成</div>
+              <div class="spec-row"><span class="spec-key">客戶</span><span style="font-weight:600">精密科技股份有限公司</span></div>
+              <div class="spec-row"><span class="spec-key">料件</span><span style="font-weight:600">CNC 鋁合金轉接座 (6061-T6)</span></div>
+              <div class="spec-row"><span class="spec-key">數量</span><span style="font-weight:600">500 pcs</span></div>
+              <div class="spec-row"><span class="spec-key">表處</span><span style="font-weight:600">陽極氧化 - 黑色</span></div>
+              <div class="spec-row"><span class="spec-key">交期</span><span style="font-weight:600">21 天</span></div>
+              <div class="spec-row"><span class="spec-key">急件</span><span style="font-weight:600;color:#f59e0b">是 ⚡</span></div>
+            </div>
+            <div style="font-size:12px;color:var(--text-sub);margin-bottom:8px;font-weight:600">原始信件內容</div>
+            <div style="font-size:13px;line-height:1.8;background:rgba(255,255,255,.02);border:1px solid var(--card-border);border-radius:8px;padding:14px">
+              您好，<br><br>我是洪偉，精密科技採購部。急件需要報價。<br><br><strong>零件規格：</strong><br>- 材質：鋁合金 6061-T6<br>- 加工：CNC 五軸銑削<br>- 尺寸：85 × 42.5 × 30 mm<br>- 公差：±0.05 mm<br>- 表面：陽極氧化（黑色）<br>- 數量：500 pcs<br>- 交期：21 天（急件）<br><br>請附 CoC 材質證書，含包裝費一起報價。<br><br>謝謝，洪偉
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-overlay" id="rfq-modal">
+        <div class="modal">
+          <div class="modal-title">確認建立詢價單 (RFQ)</div>
+          <div class="modal-sub">系統將根據 AI 解析結果自動填入以下資訊，你可以在建立後修改。</div>
+          <div style="background:rgba(255,255,255,.03);border:1px solid var(--card-border);border-radius:10px;padding:16px">
+            <div class="spec-row"><span class="spec-key">客戶</span><span style="font-weight:600">精密科技股份有限公司</span></div>
+            <div class="spec-row"><span class="spec-key">料件</span><span style="font-weight:600">CNC 鋁合金轉接座</span></div>
+            <div class="spec-row"><span class="spec-key">數量</span><span style="font-weight:600">500 pcs</span></div>
+            <div class="spec-row"><span class="spec-key">預計報價</span><span style="font-weight:600;color:var(--number)">NT$142,000</span></div>
+            <div class="spec-row"><span class="spec-key">來源</span><span style="font-weight:600">Gmail 自動解析</span></div>
+          </div>
+          <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="closeModal()">✅ 確認建立 RFQ-1248</button></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 4: Orders -->
+    <div class="tab-panel" id="tab-orders">
+      <div class="orders-layout">
+        <div class="card" style="display:flex;flex-direction:column;overflow:hidden">
+          <div class="card-header"><div class="card-title">銷售訂單</div><div style="display:flex;gap:8px"><select class="form-select" style="width:auto;padding:5px 10px;font-size:12px"><option>全部狀態</option><option>生產中</option><option>待出貨</option><option>已完成</option></select><button class="btn btn-primary btn-sm">＋ 新建訂單</button></div></div>
+          <div class="scroll" style="flex:1;overflow-y:auto">
+            <div class="order-row sel" onclick="selOrder(this)"><div class="order-id">SO-2024-089</div><div style="flex:1"><div style="font-weight:600">鴻海精密工業</div><div style="font-size:11px;color:var(--text-sub)">精密齒輪組 x 50組</div></div><div style="font-weight:700;color:var(--number)">NT$240,000</div><span class="pill pill-info">生產中</span></div>
+            <div class="order-row" onclick="selOrder(this)"><div class="order-id">SO-2024-088</div><div style="flex:1"><div style="font-weight:600">台灣電子</div><div style="font-size:11px;color:var(--text-sub)">CNC 鋁件 x 500pcs</div></div><div style="font-weight:700;color:var(--number)">NT$142,000</div><span class="pill pill-warning">待出貨</span></div>
+            <div class="order-row" onclick="selOrder(this)"><div class="order-id">SO-2024-087</div><div style="flex:1"><div style="font-weight:600">友達光電</div><div style="font-size:11px;color:var(--text-sub)">光學支架 x 300pcs</div></div><div style="font-weight:700;color:var(--number)">NT$58,500</div><span class="pill pill-success">已完成</span></div>
+            <div class="order-row" onclick="selOrder(this)"><div class="order-id">SO-2024-086</div><div style="flex:1"><div style="font-weight:600">大立電子</div><div style="font-size:11px;color:var(--text-sub)">不鏽鋼外殼 x 200pcs</div></div><div style="font-weight:700;color:var(--number)">NT$17,200</div><span class="pill pill-success">已完成</span></div>
+            <div class="order-row" onclick="selOrder(this)"><div class="order-id">SO-2024-085</div><div style="flex:1"><div style="font-weight:600">聯發科技</div><div style="font-size:11px;color:var(--text-sub)">散熱片鋁擠型 x 1000pcs</div></div><div style="font-weight:700;color:var(--number)">NT$129,000</div><span class="pill pill-info">生產中</span></div>
+            <div class="order-row" onclick="selOrder(this)"><div class="order-id">SO-2024-084</div><div style="flex:1"><div style="font-weight:600">奇美實業</div><div style="font-size:11px;color:var(--text-sub)">塑料件射出 x 800pcs</div></div><div style="font-weight:700;color:var(--number)">NT$44,800</div><span class="pill pill-warning">待確認</span></div>
+          </div>
+        </div>
+        <div class="card scroll" style="overflow-y:auto">
+          <div class="card-header"><div><div class="card-title">SO-2024-089</div><div class="card-sub">鴻海精密工業 · 建立：2025/06/20</div></div><span class="pill pill-info">生產中</span></div>
+          <div style="padding:20px">
+            <div style="margin-bottom:20px">
+              <div class="sec-title">進度追蹤</div>
+              <div class="step-flow">
+                <div class="step done"><div class="sdot"></div><span class="slabel">確認訂單</span></div><span class="sarrow">›</span>
+                <div class="step done"><div class="sdot"></div><span class="slabel">發採購</span></div><span class="sarrow">›</span>
+                <div class="step cur"><div class="sdot"></div><span class="slabel">生產中</span></div><span class="sarrow">›</span>
+                <div class="step"><div class="sdot"></div><span class="slabel">QC</span></div><span class="sarrow">›</span>
+                <div class="step"><div class="sdot"></div><span class="slabel">出貨</span></div><span class="sarrow">›</span>
+                <div class="step"><div class="sdot"></div><span class="slabel">收款</span></div>
+              </div>
+              <div class="pbar"><div class="pfill" style="width:45%"></div></div>
+              <div style="font-size:11px;color:var(--text-sub);margin-top:6px">進度 45% · 預計完工 2025/07/10</div>
+            </div>
+            <div class="dsec"><div class="sec-title">訂單資訊</div><div class="drow"><span class="k">客戶</span><span style="font-weight:600">鴻海精密工業</span></div><div class="drow"><span class="k">聯絡人</span><span>王小明</span></div><div class="drow"><span class="k">來源 RFQ</span><span style="color:var(--primary)">RFQ-1246</span></div><div class="drow"><span class="k">產品</span><span>精密齒輪組 CNC 加工</span></div><div class="drow"><span class="k">數量</span><span>50 組</span></div><div class="drow"><span class="k">交期</span><span>2025/07/15</span></div></div>
+            <div class="dsec"><div class="sec-title">金額</div><div class="drow"><span class="k">銷售金額</span><span style="font-weight:700;color:var(--number)">NT$240,000</span></div><div class="drow"><span class="k">採購成本</span><span>NT$172,800</span></div><div class="drow"><span class="k">毛利</span><span style="color:#22c55e;font-weight:600">NT$67,200 (28%)</span></div><div class="drow"><span class="k">付款狀態</span><span><span class="pill pill-warning">未付款</span></span></div></div>
+            <div class="dsec"><div class="sec-title">負責工廠</div><div class="drow"><span class="k">工廠</span><span style="color:var(--accent)">精密科技股份</span></div><div class="drow"><span class="k">採購單</span><span style="color:var(--primary)">PO-2024-156</span></div><div class="drow"><span class="k">採購金額</span><span>NT$172,800</span></div></div>
+            <div style="margin-top:16px"><div class="sec-title">推進狀態</div><button class="btn btn-primary" style="width:100%;margin-bottom:8px">✅ 標記 QC 完成 → 待出貨</button><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px"><button class="btn btn-ghost">📄 查看採購單</button><button class="btn btn-ghost">🧾 產生發票</button></div><button class="btn btn-ghost" style="width:100%;border-color:rgba(239,68,68,.3);color:#ef4444">⚠️ 標記異常</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+</div>
+
+<!-- Theme Switcher -->
+<button class="theme-fab" onclick="toggleThemePanel()" title="切換主題">🎨</button>
+<div class="theme-panel" id="theme-panel">
+  <div class="theme-panel-title">選擇主題配色</div>
+  <div class="theme-grid">
+    <div class="theme-option active" id="theme-opt-dark" onclick="applyTheme('dark')">
+      <div class="theme-swatch"><div class="swatch" style="background:#0d0d0f;border:1px solid rgba(255,255,255,.2)"></div><div class="swatch" style="background:#7c6af7"></div><div class="swatch" style="background:#4ecdc4"></div></div>
+      <div class="theme-name">Dark Violet</div><div class="theme-desc">預設 · 深色紫調</div>
+    </div>
+    <div class="theme-option" id="theme-opt-light" onclick="applyTheme('light')">
+      <div class="theme-swatch"><div class="swatch" style="background:#f0f2f7;border:1px solid rgba(0,0,0,.15)"></div><div class="swatch" style="background:#6457e8"></div><div class="swatch" style="background:#2db8b0"></div></div>
+      <div class="theme-name">日光</div><div class="theme-desc">淺色 · 清晰護眼</div>
+    </div>
+    <div class="theme-option" id="theme-opt-midnight" onclick="applyTheme('midnight')">
+      <div class="theme-swatch"><div class="swatch" style="background:#080e1a;border:1px solid rgba(100,150,255,.3)"></div><div class="swatch" style="background:#4a80f5"></div><div class="swatch" style="background:#38d9c0"></div></div>
+      <div class="theme-name">深海</div><div class="theme-desc">深藍 · 科技冷靜</div>
+    </div>
+    <div class="theme-option" id="theme-opt-green" onclick="applyTheme('green')">
+      <div class="theme-swatch"><div class="swatch" style="background:#12151c;border:1px solid rgba(180,40,40,.35)"></div><div class="swatch" style="background:#c0392b"></div><div class="swatch" style="background:#b8902a"></div></div>
+      <div class="theme-name">鋼鐵人</div><div class="theme-desc">鋼鐵藍灰 · 暗紅金</div>
+    </div>
+    <div class="theme-option" id="theme-opt-rose" onclick="applyTheme('rose')" style="grid-column:1/-1">
+      <div class="theme-swatch"><div class="swatch" style="background:#f5f0e8;border:1px solid rgba(180,160,120,.4)"></div><div class="swatch" style="background:#8b6f47"></div><div class="swatch" style="background:#c0856a"></div></div>
+      <div class="theme-name">米白</div><div class="theme-desc">奶油底 · 溫暖典雅</div>
+    </div>
+  </div>
+  <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--card-border)">
+    <div style="font-size:10px;color:var(--text-sub);line-height:1.6">💡 確認喜歡的主題後，CSS token 可直接套用到系統 <code style="font-size:9px;background:rgba(255,255,255,.08);padding:1px 4px;border-radius:3px">globals.css</code></div>
+  </div>
+</div>
+
+<script>
+const tabTitles = { dashboard:'總覽 Dashboard', aiquote:'AI 報價', rfq:'詢價管理', orders:'訂單總覽' };
+const tabIdx    = { dashboard:0, aiquote:1, rfq:2, orders:3 };
+function sw(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  document.querySelectorAll('.tab-btn')[tabIdx[name]].classList.add('active');
+  document.getElementById('ttitle').textContent = tabTitles[name] || name;
+  const navItems = document.querySelectorAll('.nav-item');
+  if (tabIdx[name] !== undefined) navItems[tabIdx[name]].classList.add('active');
+}
+function openModal()  { document.getElementById('rfq-modal').classList.add('open'); }
+function closeModal() { document.getElementById('rfq-modal').classList.remove('open'); }
+document.getElementById('rfq-modal').addEventListener('click', e => { if (e.target === document.getElementById('rfq-modal')) closeModal(); });
+function selOrder(el) { document.querySelectorAll('.order-row').forEach(r => r.classList.remove('sel')); el.classList.add('sel'); }
+
+const THEMES = ['dark','light','midnight','green','rose'];
+function toggleThemePanel() { document.getElementById('theme-panel').classList.toggle('open'); }
+function applyTheme(name) {
+  const root = document.documentElement;
+  root.removeAttribute('data-theme');
+  if (name !== 'dark') root.setAttribute('data-theme', name);
+  THEMES.forEach(t => { const el = document.getElementById('theme-opt-' + t); if (el) el.classList.toggle('active', t === name); });
+  const topbarBg = { dark:'rgba(13,13,15,0.85)', light:'rgba(240,242,247,0.92)', midnight:'rgba(8,14,26,0.9)', green:'rgba(12,15,22,0.92)', rose:'rgba(245,240,232,0.94)' };
+  document.querySelector('.topbar').style.background = topbarBg[name] || topbarBg.dark;
+  localStorage.setItem('mai-theme', name);
+}
+document.addEventListener('click', e => {
+  const panel = document.getElementById('theme-panel');
+  const fab = document.querySelector('.theme-fab');
+  if (!panel.contains(e.target) && !fab.contains(e.target)) panel.classList.remove('open');
+});
+(function() { const saved = localStorage.getItem('mai-theme'); if (saved && saved !== 'dark') applyTheme(saved); })();
+</script>
+</body>
+</html>

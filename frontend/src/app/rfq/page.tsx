@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import TopNav from '@/components/TopNav'
 import { rfqAPI, emailAPI, TokenStorage } from '@/lib/api'
+import AppShell from '@/components/AppShell'
 import type { AuthResponse, RFQItem, EmailLog, RFQConfirm } from '@/types'
 
 const STATUS_COLOR: Record<string, string> = {
@@ -61,13 +61,11 @@ function DraftConfirmModal({
               {p.dimensions     && <p>尺寸描述：{p.dimensions}</p>}
             </div>
           ) : null}
-
           {hasAttachments && (
             <div className="bg-green-500/10 border border-green-500/30 rounded-xl px-4 py-2.5 text-xs text-green-300">
               ✅ 含 {log.attachments!.length} 個附件，確認後進入報價頁時將<strong className="text-green-200">自動帶入</strong>，無需手動上傳
             </div>
           )}
-
           <div className="grid grid-cols-2 gap-3">
             {([
               { key: 'product_name', label: '品名 *', span: 2, type: 'text',     placeholder: '' },
@@ -96,9 +94,7 @@ function DraftConfirmModal({
           </div>
         </div>
         <div className="p-6 pt-0 flex gap-3 shrink-0">
-          <button onClick={onClose} className="flex-1 py-2 bg-steel-700 hover:bg-steel-600 text-steel-200 rounded-xl text-sm transition-colors">
-            取消
-          </button>
+          <button onClick={onClose} className="flex-1 py-2 bg-steel-700 hover:bg-steel-600 text-steel-200 rounded-xl text-sm transition-colors">取消</button>
           <button onClick={submit} disabled={loading || !form.product_name}
             className="flex-1 py-2 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-black font-bold rounded-xl text-sm transition-colors">
             {loading ? '建立中…' : '確認建立'}
@@ -161,7 +157,6 @@ export default function RFQPage() {
       if (p?.width_mm)  params.set('width_mm',  String(p.width_mm))
       if (p?.height_mm) params.set('height_mm', String(p.height_mm))
 
-      // ★ 帶 email_log_id，讓報價頁後端直接從 Storage 抓附件
       params.set('email_log_id', logId)
       const hasAtt = (logData?.attachments?.length ?? 0) > 0
       if (hasAtt) params.set('has_attachments', 'true')
@@ -182,9 +177,7 @@ export default function RFQPage() {
   const displayRfqs = activeTab === 'pending' ? pendingRfqs : rfqs
 
   return (
-    <div className="min-h-screen bg-steel-950">
-      <TopNav user={user} />
-
+    <AppShell>
       {toast && (
         <div className="fixed top-4 right-4 z-50 bg-steel-700 text-white px-4 py-2 rounded-xl shadow-lg text-sm">
           {toast}
@@ -200,11 +193,10 @@ export default function RFQPage() {
       )}
 
       <main className="max-w-5xl mx-auto px-4 py-8 space-y-6">
-
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-white text-2xl font-bold">詢價管理</h1>
-            <p className="text-steel-400 text-sm mt-0.5">管理所有詢價與 Email 草稿</p>
+            <h1 className="text-2xl font-bold" style={{ color: 'var(--text-main)' }}>詢價管理</h1>
+            <p className="text-sm mt-0.5" style={{ color: 'var(--text-sub)' }}>管理所有詢價與 Email 草稿</p>
           </div>
         </div>
 
@@ -213,24 +205,15 @@ export default function RFQPage() {
             <div className="px-6 py-4 border-b border-amber-500/20 flex items-center gap-3">
               <span className="text-amber-300 text-lg">📧</span>
               <h2 className="text-amber-200 font-semibold">Email 草稿待確認</h2>
-              <span className="bg-amber-500 text-black text-xs font-bold px-2 py-0.5 rounded-full">
-                {draftLogs.length}
-              </span>
-              <span className="ml-auto text-amber-400 text-xs">
-                AI 已清洗，請人工確認後轉為正式 RFQ
-              </span>
+              <span className="bg-amber-500 text-black text-xs font-bold px-2 py-0.5 rounded-full">{draftLogs.length}</span>
+              <span className="ml-auto text-amber-400 text-xs">AI 已清洗，請人工確認後轉為正式 RFQ</span>
             </div>
             <div className="divide-y divide-amber-500/10">
               {draftLogs.map(log => (
                 <div key={log.id} className="px-6 py-4 flex items-start gap-4">
                   <div className="flex-1 min-w-0">
-                    <p className="text-white font-medium text-sm truncate mb-1">
-                      {log.email_subject || '（無主旨）'}
-                    </p>
-                    <p className="text-steel-400 text-xs mb-2">
-                      {log.email_from} ·{' '}
-                      {log.email_date ? new Date(log.email_date).toLocaleDateString('zh-TW') : '—'}
-                    </p>
+                    <p className="text-white font-medium text-sm truncate mb-1">{log.email_subject || '（無主旨）'}</p>
+                    <p className="text-steel-400 text-xs mb-2">{log.email_from} · {log.email_date ? new Date(log.email_date).toLocaleDateString('zh-TW') : '—'}</p>
                     {log.parsed_rfq && (
                       <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-amber-200/80">
                         {log.parsed_rfq.product_name && <span>品名：{log.parsed_rfq.product_name}</span>}
@@ -248,18 +231,8 @@ export default function RFQPage() {
                     )}
                   </div>
                   <div className="flex gap-2 shrink-0">
-                    <button
-                      onClick={() => setConfirmLog(log)}
-                      className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-black font-bold rounded-lg text-xs transition-colors"
-                    >
-                      確認建立
-                    </button>
-                    <button
-                      onClick={() => handleIgnore(log.id)}
-                      className="px-3 py-1.5 bg-steel-700 hover:bg-steel-600 text-steel-300 rounded-lg text-xs transition-colors"
-                    >
-                      忽略
-                    </button>
+                    <button onClick={() => setConfirmLog(log)} className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-black font-bold rounded-lg text-xs transition-colors">確認建立</button>
+                    <button onClick={() => handleIgnore(log.id)} className="px-3 py-1.5 bg-steel-700 hover:bg-steel-600 text-steel-300 rounded-lg text-xs transition-colors">忽略</button>
                   </div>
                 </div>
               ))}
@@ -275,11 +248,8 @@ export default function RFQPage() {
             ] as const).map(tab => (
               <button key={tab.key} onClick={() => setActiveTab(tab.key)}
                 className={`text-sm font-medium pb-1 border-b-2 transition-colors ${
-                  activeTab === tab.key
-                    ? 'text-amber-400 border-amber-400'
-                    : 'text-steel-400 border-transparent hover:text-steel-200'
-                }`}
-              >
+                  activeTab === tab.key ? 'text-amber-400 border-amber-400' : 'text-steel-400 border-transparent hover:text-steel-200'
+                }`}>
                 {tab.label}
               </button>
             ))}
@@ -297,32 +267,21 @@ export default function RFQPage() {
               {displayRfqs.map(rfq => (
                 <div key={rfq.id}
                   className="px-6 py-4 flex items-center gap-4 hover:bg-steel-750 transition-colors cursor-pointer"
-                  onClick={() => router.push(`/quote?rfq=${rfq.id}`)}
-                >
+                  onClick={() => router.push(`/quote?rfq=${rfq.id}`)}>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
                       <StatusBadge status={rfq.status} />
-                      <span className="text-white font-medium text-sm truncate">
-                        {rfq.product_name || rfq.part_name || '未命名品項'}
-                      </span>
+                      <span className="text-white font-medium text-sm truncate">{rfq.product_name || rfq.part_name || '未命名品項'}</span>
                     </div>
                     <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-steel-400">
                       {rfq.material  && <span>材質：{rfq.material}</span>}
                       {rfq.quantity  && <span>數量：{rfq.quantity}</span>}
-                      {(rfq.process || rfq.processes) && (
-                        <span>加工：{rfq.process ?? rfq.processes}</span>
-                      )}
+                      {(rfq.process || rfq.processes) && <span>加工：{rfq.process ?? rfq.processes}</span>}
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    {rfq.unit_price ? (
-                      <p className="text-amber-400 font-semibold text-sm">
-                        NT${rfq.unit_price.toLocaleString()} / 件
-                      </p>
-                    ) : null}
-                    <p className="text-steel-500 text-xs mt-0.5">
-                      {new Date(rfq.created_at).toLocaleDateString('zh-TW')}
-                    </p>
+                    {rfq.unit_price ? <p className="text-amber-400 font-semibold text-sm">NT${rfq.unit_price.toLocaleString()} / 件</p> : null}
+                    <p className="text-steel-500 text-xs mt-0.5">{new Date(rfq.created_at).toLocaleDateString('zh-TW')}</p>
                   </div>
                 </div>
               ))}
@@ -330,6 +289,6 @@ export default function RFQPage() {
           )}
         </section>
       </main>
-    </div>
+    </AppShell>
   )
 }

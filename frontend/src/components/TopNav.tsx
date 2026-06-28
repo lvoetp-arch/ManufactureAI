@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
 import { authAPI } from '@/lib/api'
 import type { AuthResponse } from '@/types'
+import ThemeSwitcher from '@/components/ThemeSwitcher'
 
 interface NavProps {
   user: AuthResponse['user'] | null
@@ -19,57 +20,93 @@ export default function TopNav({ user }: NavProps) {
   }
 
   const links = [
-    { href: '/dashboard',  label: '主控台' },
-    { href: '/rfq',        label: '詢價管理' },
-    { href: '/inquiry',    label: '詢價單' },
-    { href: '/quote',      label: 'AI 報價' },
-    { href: '/products',   label: '品項主檔' },
-    { href: '/orders',     label: '銷售訂單' },
-    { href: '/purchases',  label: '採購單' },
-    { href: '/finance',    label: '財務' },
-    { href: '/customers',  label: '客戶管理' },
-    { href: '/factories',  label: '工廠資料庫' },
-    { href: '/pricing',    label: '⭐ 升級' },
-    { href: '/settings',   label: '⚙ 設定' },
+    { href: '/dashboard', label: '主控台' },
+    { href: '/rfq',       label: '詢價管理' },
+    { href: '/inquiry',   label: '詢價單' },
+    { href: '/quote',     label: 'AI 報價' },
+    { href: '/products',  label: '品項主檔' },
+    { href: '/orders',    label: '銷售訂單' },
+    { href: '/purchases', label: '採購單' },
+    { href: '/finance',   label: '財務' },
+    { href: '/customers', label: '客戶管理' },
+    { href: '/factories', label: '工廠資料庫' },
+    { href: '/pricing',   label: '⭐ 升級' },
+    { href: '/settings',  label: '⚙ 設定' },
   ]
 
   return (
-    <header className="sticky top-0 z-50 bg-steel-900 border-b border-steel-700">
-      <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between">
+    <header style={{
+      position: 'sticky',
+      top: 0,
+      zIndex: 50,
+      background: 'var(--topbar-bg, #102a43)',
+      borderBottom: '1px solid var(--card-border, rgba(255,255,255,0.08))',
+      backdropFilter: 'blur(20px)',
+    }}>
+      <div style={{
+        maxWidth: 1400,
+        margin: '0 auto',
+        padding: '0 24px',
+        height: 56,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 16,
+      }}>
         {/* Brand */}
-        <Link href="/dashboard" className="flex items-center gap-2 text-white font-bold tracking-tight shrink-0">
-          Manufacture<span className="text-amber-400">AI</span>
+        <Link href="/dashboard" style={{
+          display: 'flex', alignItems: 'center', gap: 6,
+          fontWeight: 800, fontSize: 15, letterSpacing: '-0.3px',
+          textDecoration: 'none', color: 'var(--text-main)',
+          flexShrink: 0,
+        }}>
+          Manufacture<span style={{ color: 'var(--primary)' }}>AI</span>
         </Link>
 
         {/* Nav links */}
-        <nav className="hidden md:flex items-center gap-1 overflow-x-auto">
-          {links.map(({ href, label }) => (
-            <Link
-              key={href}
-              href={href}
-              className={`px-3 py-1.5 text-sm rounded-lg font-medium transition-colors whitespace-nowrap ${
-                pathname === href || pathname.startsWith(href + '/')
-                  ? 'bg-steel-700 text-white'
-                  : href === '/pricing'
-                  ? 'text-amber-400 hover:text-amber-300 hover:bg-steel-800'
-                  : 'text-steel-300 hover:text-white hover:bg-steel-800'
-              }`}
-            >
-              {label}
-            </Link>
-          ))}
+        <nav style={{
+          display: 'flex', alignItems: 'center', gap: 2,
+          overflowX: 'auto', flex: 1, padding: '0 8px',
+        }}>
+          {links.map(({ href, label }) => {
+            const isActive = pathname === href || pathname.startsWith(href + '/')
+            const isPricing = href === '/pricing'
+            return (
+              <Link
+                key={href}
+                href={href}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  fontSize: 13,
+                  fontWeight: 500,
+                  whiteSpace: 'nowrap',
+                  textDecoration: 'none',
+                  transition: 'background 0.15s, color 0.15s',
+                  background: isActive ? 'var(--primary-dim)' : 'transparent',
+                  color: isActive ? 'var(--primary)' : isPricing ? 'var(--accent)' : 'var(--text-sub)',
+                }}
+              >
+                {label}
+              </Link>
+            )
+          })}
         </nav>
 
-        {/* User + logout */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Right: ThemeSwitcher + user + logout */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
+          <ThemeSwitcher />
           {user && (
-            <span className="text-steel-400 text-xs hidden lg:block">
-              {user.full_name}
-            </span>
+            <span style={{ fontSize: 12, color: 'var(--text-sub)' }}>{user.full_name}</span>
           )}
           <button
             onClick={handleLogout}
-            className="text-steel-300 hover:text-white text-sm transition-colors"
+            style={{
+              background: 'none', border: 'none', cursor: 'pointer',
+              fontSize: 13, color: 'var(--text-sub)', transition: 'color 0.15s',
+            }}
+            onMouseEnter={e => (e.currentTarget.style.color = 'var(--text-main)')}
+            onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-sub)')}
           >
             登出
           </button>

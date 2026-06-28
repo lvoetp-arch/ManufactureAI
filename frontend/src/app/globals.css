@@ -2,6 +2,9 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ═══════════════════════════════════════════════════════
+   Steel Palette（舊 Tailwind class 仍使用，不動）
+   ═══════════════════════════════════════════════════════ */
 :root {
   --steel-900: #102a43;
   --steel-800: #243b53;
@@ -12,86 +15,249 @@
   --steel-50:  #f0f4f8;
   --amber-500: #f59e0b;
   --amber-400: #fbbf24;
+
+  /* ── Sidebar width ── */
+  --sidebar-w: 220px;
+
+  /* ── Theme tokens: Dark Violet（預設）── */
+  --bg:          #0d0d0f;
+  --card:        rgba(255,255,255,0.04);
+  --card-solid:  #18181f;
+  --card-border: rgba(255,255,255,0.08);
+  --sidebar-bg:  rgba(255,255,255,0.02);
+  --topbar-bg:   rgba(13,13,15,0.95);
+  --primary:     #7c6af7;
+  --primary-dim: rgba(124,106,247,0.12);
+  --accent:      #4ecdc4;
+  --accent-dim:  rgba(78,205,196,0.10);
+  --text-main:   #e8e8f0;
+  --text-sub:    #6b6b80;
+  --number:      #a78bfa;
+  --success:     #22c55e;
+  --warning:     #f59e0b;
+  --danger:      #ef4444;
+  --shadow:      rgba(0,0,0,0.4);
+  --input-bg:    rgba(255,255,255,0.04);
+  --input-border:rgba(255,255,255,0.08);
 }
 
+/* ── Theme: 日光 ── */
+[data-theme="light"] {
+  --bg:          #f0f2f7;
+  --card:        rgba(255,255,255,0.85);
+  --card-solid:  #ffffff;
+  --card-border: rgba(0,0,0,0.08);
+  --sidebar-bg:  rgba(255,255,255,0.92);
+  --topbar-bg:   rgba(240,242,247,0.97);
+  --primary:     #6457e8;
+  --primary-dim: rgba(100,87,232,0.10);
+  --accent:      #2db8b0;
+  --accent-dim:  rgba(45,184,176,0.10);
+  --text-main:   #1a1a2e;
+  --text-sub:    #7a7a96;
+  --number:      #6457e8;
+  --success:     #16a34a;
+  --warning:     #d97706;
+  --danger:      #dc2626;
+  --shadow:      rgba(0,0,0,0.10);
+  --input-bg:    rgba(0,0,0,0.03);
+  --input-border:rgba(0,0,0,0.12);
+}
+
+/* ── Theme: 深海 ── */
+[data-theme="midnight"] {
+  --bg:          #080e1a;
+  --card:        rgba(255,255,255,0.04);
+  --card-solid:  #111828;
+  --card-border: rgba(100,150,255,0.10);
+  --sidebar-bg:  rgba(10,18,35,0.97);
+  --topbar-bg:   rgba(8,14,26,0.97);
+  --primary:     #4a80f5;
+  --primary-dim: rgba(74,128,245,0.12);
+  --accent:      #38d9c0;
+  --accent-dim:  rgba(56,217,192,0.10);
+  --text-main:   #dde6ff;
+  --text-sub:    #5a6a90;
+  --number:      #7aa3ff;
+  --success:     #22c55e;
+  --warning:     #f59e0b;
+  --danger:      #ef4444;
+  --shadow:      rgba(0,0,0,0.60);
+  --input-bg:    rgba(255,255,255,0.04);
+  --input-border:rgba(100,150,255,0.15);
+}
+
+/* ── Theme: 鋼鐵人 ── */
+[data-theme="ironman"] {
+  --bg:          #12151c;
+  --card:        rgba(255,255,255,0.04);
+  --card-solid:  #1c2030;
+  --card-border: rgba(180,40,40,0.18);
+  --sidebar-bg:  rgba(14,17,26,0.98);
+  --topbar-bg:   rgba(12,15,22,0.97);
+  --primary:     #c0392b;
+  --primary-dim: rgba(192,57,43,0.14);
+  --accent:      #b8902a;
+  --accent-dim:  rgba(184,144,42,0.12);
+  --text-main:   #d8dde8;
+  --text-sub:    #5a6278;
+  --number:      #e8c060;
+  --success:     #3aaa6a;
+  --warning:     #b8902a;
+  --danger:      #c0392b;
+  --shadow:      rgba(0,0,0,0.65);
+  --input-bg:    rgba(255,255,255,0.04);
+  --input-border:rgba(180,40,40,0.20);
+}
+
+/* ── Theme: 米白 ── */
+[data-theme="cream"] {
+  --bg:          #f5f0e8;
+  --card:        rgba(255,255,255,0.75);
+  --card-solid:  #faf7f2;
+  --card-border: rgba(180,160,120,0.20);
+  --sidebar-bg:  rgba(248,244,236,0.98);
+  --topbar-bg:   rgba(245,240,232,0.97);
+  --primary:     #8b6f47;
+  --primary-dim: rgba(139,111,71,0.10);
+  --accent:      #c0856a;
+  --accent-dim:  rgba(192,133,106,0.10);
+  --text-main:   #2c2218;
+  --text-sub:    #9a8870;
+  --number:      #7a5c38;
+  --success:     #3d8b5e;
+  --warning:     #c47c2a;
+  --danger:      #b94040;
+  --shadow:      rgba(100,80,50,0.15);
+  --input-bg:    rgba(0,0,0,0.04);
+  --input-border:rgba(180,160,120,0.25);
+}
+
+/* ── Sidebar scrollbar ── */
+nav::-webkit-scrollbar { width: 4px; }
+nav::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 2px; }
+[data-theme="light"] nav::-webkit-scrollbar-thumb,
+[data-theme="cream"] nav::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.10); }
+
+/* ── Theme Switcher (in Sidebar footer) ── */
+.theme-switcher-fab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--primary);
+  border: none;
+  cursor: pointer;
+  font-size: 14px;
+  transition: transform 0.15s, box-shadow 0.15s;
+  box-shadow: 0 2px 8px var(--shadow);
+  flex-shrink: 0;
+}
+.theme-switcher-fab:hover {
+  transform: scale(1.1);
+  box-shadow: 0 4px 16px var(--shadow);
+}
+.theme-switcher-panel {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  width: 256px;
+  background: #18181f;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.55);
+  z-index: 999;
+  animation: tsPanel 0.18s ease;
+}
+[data-theme="light"]   .theme-switcher-panel { background: #ffffff; }
+[data-theme="cream"]   .theme-switcher-panel { background: #faf7f2; }
+[data-theme="midnight"].theme-switcher-panel { background: #0e1628; }
+[data-theme="ironman"] .theme-switcher-panel { background: #1c2030; }
+
+@keyframes tsPanel {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.theme-switcher-title {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--text-sub); margin-bottom: 12px;
+}
+.theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.theme-opt {
+  border-radius: 9px; padding: 9px 10px; cursor: pointer;
+  border: 2px solid transparent; transition: all 0.12s;
+  position: relative; background: rgba(255,255,255,0.04);
+  text-align: left; width: 100%;
+}
+[data-theme="light"] .theme-opt,
+[data-theme="cream"] .theme-opt { background: rgba(0,0,0,0.04); }
+.theme-opt:hover  { border-color: var(--primary); }
+.theme-opt.active { border-color: var(--primary); }
+.theme-opt.active::after {
+  content: '✓'; position: absolute; top: 5px; right: 8px;
+  font-size: 10px; font-weight: 700; color: var(--primary);
+}
+.theme-swatches { display: flex; gap: 4px; margin-bottom: 5px; }
+.ts-dot { width: 14px; height: 14px; border-radius: 50%; }
+.theme-opt-name { font-size: 11px; font-weight: 600; color: var(--text-main); }
+.theme-opt-desc  { font-size: 9px; color: var(--text-sub); margin-top: 1px; }
+.theme-switcher-tip {
+  margin-top: 12px; padding-top: 10px;
+  border-top: 1px solid var(--card-border);
+  font-size: 9px; color: var(--text-sub); line-height: 1.6;
+}
+
+/* ═══════════════════════════════════════════════════════
+   原有 @layer（其他頁面仍使用，不動）
+   ═══════════════════════════════════════════════════════ */
 @layer base {
-  * {
-    box-sizing: border-box;
-  }
-
-  body {
-    background-color: var(--steel-50);
-    color: var(--steel-900);
-  }
-
-  /* Smooth focus rings using steel palette */
-  :focus-visible {
-    outline: 2px solid var(--amber-500);
-    outline-offset: 2px;
-    border-radius: 4px;
-  }
+  * { box-sizing: border-box; }
+  body { background-color: var(--bg); color: var(--text-main); }
+  :focus-visible { outline: 2px solid var(--amber-500); outline-offset: 2px; border-radius: 4px; }
 }
 
 @layer components {
-  /* ── Card ──────────────────────────────────────────── */
-  .card {
-    @apply bg-white rounded-xl border border-steel-100 shadow-sm;
-  }
-
-  /* ── Input ─────────────────────────────────────────── */
+  .card { @apply bg-white rounded-xl border border-steel-100 shadow-sm; }
   .input-field {
     @apply w-full px-3 py-2 text-sm border border-steel-200 rounded-lg
            bg-white text-steel-900 placeholder-steel-400
            focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-transparent
            transition-colors;
   }
-
-  /* ── Buttons ───────────────────────────────────────── */
   .btn-primary {
     @apply inline-flex items-center justify-center gap-2
            px-4 py-2 text-sm font-semibold rounded-lg
            bg-steel-800 text-white
            hover:bg-steel-700 active:bg-steel-900
-           disabled:opacity-50 disabled:cursor-not-allowed
-           transition-colors;
+           disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
   }
-
   .btn-secondary {
     @apply inline-flex items-center justify-center gap-2
            px-4 py-2 text-sm font-medium rounded-lg
            bg-white text-steel-700 border border-steel-200
            hover:bg-steel-50 active:bg-steel-100
-           disabled:opacity-50 disabled:cursor-not-allowed
-           transition-colors;
+           disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
   }
-
   .btn-accent {
     @apply inline-flex items-center justify-center gap-2
            px-4 py-2 text-sm font-semibold rounded-lg
            bg-amber-500 text-white
            hover:bg-amber-600 active:bg-amber-700
-           disabled:opacity-50 disabled:cursor-not-allowed
-           transition-colors;
+           disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
   }
-
-  /* ── Label ─────────────────────────────────────────── */
-  .form-label {
-    @apply block text-xs font-semibold text-steel-600 uppercase tracking-wide mb-1;
-  }
-
-  /* ── Error banner ──────────────────────────────────── */
+  .form-label { @apply block text-xs font-semibold text-steel-600 uppercase tracking-wide mb-1; }
   .error-banner {
     @apply flex items-start gap-2 px-4 py-3 rounded-lg
            bg-red-50 border border-red-200 text-red-700 text-sm;
   }
-
-  /* ── Success banner ────────────────────────────────── */
   .success-banner {
     @apply flex items-start gap-2 px-4 py-3 rounded-lg
            bg-green-50 border border-green-200 text-green-700 text-sm;
   }
-
-  /* ── Spinner ───────────────────────────────────────── */
   .spinner {
     @apply inline-block w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin;
   }
