@@ -4,18 +4,26 @@ import { useEffect, useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { emailAPI, TokenStorage } from '@/lib/api'
 import AppShell from '@/components/AppShell'
-import type { AuthResponse, EmailSettings, EmailLog, EmailAttachment } from '@/types'
+import type { AuthResponse, EmailSettings, EmailLog, EmailAttachment, RFQConfirm } from '@/types'
 
 const STATUS_BADGE: Record<string, string> = {
-  '收到':   'bg-blue-100 text-blue-700',
-  '已清洗': 'bg-amber-100 text-amber-700',
-  '已確認': 'bg-green-100 text-green-700',
-  '已忽略': 'bg-steel-100 text-steel-500',
-  '錯誤':   'bg-red-100 text-red-700',
+  '收到':    'bg-blue-100 text-blue-700',
+  '已清洗':  'bg-amber-100 text-amber-700',
+  '已確認':  'bg-green-100 text-green-700',
+  '已建RFQ': 'bg-green-100 text-green-700',
+  '已忽略':  'bg-steel-100 text-steel-500',
+  '錯誤':    'bg-red-100 text-red-700',
 }
 
-const PROCESSED_STATUSES   = ['已確認', '已忽略']
+const PROCESSED_STATUSES   = ['已確認', '已建RFQ', '已忽略']
 const UNPROCESSED_STATUSES = ['收到', '已清洗']
+
+// parsed_rfq 值可能是 object，統一轉成字串顯示
+function rfqValueStr(v: unknown): string {
+  if (v === null || v === undefined) return ''
+  if (typeof v === 'object') return JSON.stringify(v)
+  return String(v)
+}
 
 export default function SettingsPage() {
   const router = useRouter()
@@ -36,6 +44,12 @@ export default function SettingsPage() {
   const [attList, setAttList] = useState<EmailAttachment[]>([])
   const [attLoad, setAttLoad] = useState(false)
 
+  // 確認建立 RFQ 的 modal
+  const [confirmLog,    setConfirmLog]    = useState<EmailLog | null>(null)
+  const [confirmFields, setConfirmFields] = useState<RFQConfirm>({})
+  const [confirming,    setConfirming]    = useState(false)
+  const [confirmMsg,    setConfirmMsg]    = useState('')
+
   const [page,          setPage]          = useState(1)
   const [filterStatus,  setFilterStatus]  = useState('')
   const [filterProcess, setFilterProcess] = useState<'' | 'processed' | 'unprocessed'>('')
@@ -55,16 +69,10 @@ export default function SettingsPage() {
   }, [])
 
   async function loadLogs() {
-    setLogsLoading(true)
-    setLogsError('')
-    try {
-      const data = await emailAPI.getLogs()
-      setLogs(data)
-    } catch {
-      setLogsError('無法載入 Email 記錄')
-    } finally {
-      setLogsLoading(false)
-    }
+    setLogsLoading(true); setLogsError('')
+    try { setLogs(await emailAPI.getLogs()) }
+    catch { setLogsError('無法載入 Email 記錄') }
+    finally { setLogsLoading(false) }
   }
 
   useEffect(() => {
@@ -81,20 +89,48 @@ export default function SettingsPage() {
 
   async function handleSync() {
     setSyncing(true); setSyncMsg('')
-    try {
-      const result = await emailAPI.syncEmails()
-      setSyncMsg(result.message)
-      await loadLogs()
-    } catch (e: unknown) {
-      const err = e as { detail?: string }
-      setSyncMsg(`❌ ${err?.detail || '同步失敗'}`)
-    } finally { setSyncing(false) }
+    try { const r = await emailAPI.syncEmails(); setSyncMsg(r.message); await loadLogs() }
+    catch (e: unknown) { setSyncMsg(`❌ ${(e as { detail?: string })?.detail || '同步失敗'}`) }
+    finally { setSyncing(false) }
   }
 
   async function openAttachments(log: EmailLog) {
     setAttLog(log); setAttList([]); setAttLoad(true)
     try { setAttList(log.attachments ?? []) }
     finally { setAttLoad(false) }
+  }
+
+  // 開啟建立 RFQ modal，預填 parsed_rfq 欄位
+  function openConfirm(log: EmailLog) {
+    const p = log.parsed_rfq ?? {}
+    setConfirmFields({
+      product_name: p.product_name ?? '',
+      material:     p.material ?? '',
+      processes:    p.processes ?? '',
+      quantity:     p.quantity ?? undefined,
+      notes:        p.notes ?? '',
+    })
+    setConfirmMsg('')
+    setConfirmLog(log)
+  }
+
+  async function handleConfirm() {
+    if (!confirmLog) return
+    setConfirming(true); setConfirmMsg('')
+    try {
+      await emailAPI.confirmLog(confirmLog.id, confirmFields)
+      setConfirmMsg('✅ RFQ 已建立')
+      await loadLogs()
+      setTimeout(() => setConfirmLog(null), 1200)
+    } catch (e: unknown) {
+      setConfirmMsg(`❌ ${(e as { detail?: string })?.detail || '建立失敗'}`)
+    } finally { setConfirming(false) }
+  }
+
+  async function handleIgnore(logId: string) {
+    if (!confirm('確定要忽略這封信件？')) return
+    try { await emailAPI.ignoreLog(logId); await loadLogs() }
+    catch { alert('操作失敗') }
   }
 
   function resetFilters() {
@@ -105,7 +141,7 @@ export default function SettingsPage() {
 
   const filtered = useMemo(() => {
     let r = [...logs]
-    if (filterStatus)  r = r.filter(l => l.status === filterStatus)
+    if (filterStatus) r = r.filter(l => l.status === filterStatus)
     if (filterProcess === 'processed')   r = r.filter(l => PROCESSED_STATUSES.includes(l.status))
     if (filterProcess === 'unprocessed') r = r.filter(l => UNPROCESSED_STATUSES.includes(l.status))
     if (searchSender.trim())  { const q = searchSender.trim().toLowerCase();  r = r.filter(l => l.email_from?.toLowerCase().includes(q)) }
@@ -203,87 +239,52 @@ export default function SettingsPage() {
         {tab === 'logs' && (
           <div className="space-y-3">
 
-            {/* ── 單行工具列 ── */}
+            {/* 單行工具列 */}
             <div className="flex items-center gap-2 flex-wrap">
-
-              {/* 搜尋寄件人 */}
               <div className="relative">
                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-steel-400 text-xs pointer-events-none">🔍</span>
-                <input
-                  type="text"
-                  placeholder="寄件人"
-                  value={searchSender}
+                <input type="text" placeholder="寄件人" value={searchSender}
                   onChange={e => { setSearchSender(e.target.value); setPage(1) }}
-                  className="input-field pl-7 text-sm py-1.5 w-36"
-                />
+                  className="input-field pl-7 text-sm py-1.5 w-36" />
               </div>
-
-              {/* 搜尋主旨 */}
               <div className="relative">
                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-steel-400 text-xs pointer-events-none">🔍</span>
-                <input
-                  type="text"
-                  placeholder="主旨"
-                  value={searchSubject}
+                <input type="text" placeholder="主旨" value={searchSubject}
                   onChange={e => { setSearchSubject(e.target.value); setPage(1) }}
-                  className="input-field pl-7 text-sm py-1.5 w-44"
-                />
+                  className="input-field pl-7 text-sm py-1.5 w-44" />
               </div>
-
-              {/* 分隔 */}
               <div className="h-6 w-px bg-steel-200" />
-
-              {/* 已/未處理 */}
-              <select
-                value={filterProcess}
+              <select value={filterProcess}
                 onChange={e => { setFilterProcess(e.target.value as '' | 'processed' | 'unprocessed'); setFilterStatus(''); setPage(1) }}
-                className="input-field text-sm py-1.5 w-28"
-              >
+                className="input-field text-sm py-1.5 w-28">
                 <option value="">全部</option>
                 <option value="unprocessed">未處理</option>
                 <option value="processed">已處理</option>
               </select>
-
-              {/* 細狀態 */}
-              <select
-                value={filterStatus}
+              <select value={filterStatus}
                 onChange={e => { setFilterStatus(e.target.value); setFilterProcess(''); setPage(1) }}
-                className="input-field text-sm py-1.5 w-28"
-              >
+                className="input-field text-sm py-1.5 w-28">
                 <option value="">全部狀態</option>
-                {['收到','已清洗','已確認','已忽略','錯誤'].map(s => (
+                {['收到','已清洗','已確認','已建RFQ','已忽略','錯誤'].map(s => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>
-
-              {/* 日期排序 */}
-              <button
-                onClick={() => { setDateSort(d => d === 'desc' ? 'asc' : 'desc'); setPage(1) }}
+              <button onClick={() => { setDateSort(d => d === 'desc' ? 'asc' : 'desc'); setPage(1) }}
                 className={`flex items-center gap-1 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
-                  dateSort === 'desc'
-                    ? 'border-amber-300 bg-amber-50 text-amber-700'
-                    : 'border-steel-200 bg-white text-steel-600 hover:bg-steel-50'
-                }`}
-              >
+                  dateSort === 'desc' ? 'border-amber-300 bg-amber-50 text-amber-700' : 'border-steel-200 bg-white text-steel-600 hover:bg-steel-50'
+                }`}>
                 {dateSort === 'desc' ? '↓ 最新' : '↑ 最舊'}
               </button>
-
-              {/* 筆數 */}
               <span className="text-steel-400 text-xs whitespace-nowrap">
                 {filtered.length} 筆{hasFilters && <span className="text-amber-500 ml-1">篩選中</span>}
               </span>
-
               <div className="flex-1" />
-
-              {/* 清除篩選 */}
               {hasFilters && (
                 <button onClick={resetFilters}
                   className="text-xs text-steel-500 hover:text-red-500 border border-steel-200 hover:border-red-200 rounded-lg px-2.5 py-1.5 transition-colors whitespace-nowrap">
                   ✕ 清除
                 </button>
               )}
-
-              {/* 重新整理 */}
               <button onClick={loadLogs} disabled={logsLoading}
                 className="text-xs text-steel-500 hover:text-steel-700 border border-steel-200 rounded-lg px-2.5 py-1.5 transition-colors disabled:opacity-50 whitespace-nowrap">
                 {logsLoading ? '…' : '重新整理'}
@@ -306,63 +307,93 @@ export default function SettingsPage() {
                   <table className="w-full text-sm">
                     <thead className="bg-steel-50 border-b border-steel-100">
                       <tr>
-                        {['寄件人','主旨','日期','狀態','附件',''].map(h => (
+                        {['寄件人','主旨','日期','狀態','附件','操作'].map(h => (
                           <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-steel-500 uppercase tracking-wide">{h}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-steel-50">
-                      {pageLogs.map(log => (
-                        <tr key={log.id} className="hover:bg-amber-50 transition-colors">
-                          <td className="px-4 py-3 text-steel-600 text-xs max-w-[160px] truncate" title={log.email_from}>{log.email_from}</td>
-                          <td className="px-4 py-3 text-steel-800 max-w-[300px] truncate" title={log.email_subject}>{log.email_subject || '（無主旨）'}</td>
-                          <td className="px-4 py-3 text-steel-500 text-xs whitespace-nowrap">
-                            {log.email_date ? new Date(log.email_date).toLocaleDateString('zh-TW') : '—'}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${STATUS_BADGE[log.status] ?? 'bg-steel-100 text-steel-500'}`}>
-                              {log.status}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3">
-                            {(log.attachments?.length ?? 0) > 0 ? (
-                              <button onClick={() => openAttachments(log)} className="text-xs text-amber-600 hover:text-amber-800 font-medium">
-                                📎 {log.attachments!.length}
-                              </button>
-                            ) : <span className="text-steel-300 text-xs">—</span>}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            {log.parsed_rfq && (
-                              <details className="text-xs text-steel-500 cursor-pointer">
-                                <summary className="hover:text-steel-700 select-none">▶ AI 解析</summary>
-                                <div className="mt-1 bg-steel-50 rounded-lg p-2 text-left space-y-0.5 min-w-[200px]">
-                                  {Object.entries(log.parsed_rfq).filter(([, v]) => v).map(([k, v]) => (
-                                    <p key={k}><span className="font-medium">{k}：</span>{String(v)}</p>
-                                  ))}
-                                </div>
-                              </details>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                      {pageLogs.map(log => {
+                        const canAct = log.status === '收到' || log.status === '已清洗'
+                        const isRFQ  = log.status === '已建RFQ' || log.status === '已確認'
+                        return (
+                          <tr key={log.id} className="hover:bg-amber-50 transition-colors">
+                            <td className="px-4 py-3 text-steel-600 text-xs max-w-[160px] truncate" title={log.email_from}>{log.email_from}</td>
+                            <td className="px-4 py-3 text-steel-800 max-w-[260px]">
+                              <div className="truncate" title={log.email_subject}>{log.email_subject || '（無主旨）'}</div>
+                              {/* AI 解析 inline 展開 */}
+                              {log.parsed_rfq && (
+                                <details className="mt-0.5">
+                                  <summary className="text-xs text-steel-400 hover:text-steel-600 cursor-pointer select-none">▶ AI 解析</summary>
+                                  <div className="mt-1 bg-steel-50 rounded p-2 text-xs space-y-0.5 text-steel-600">
+                                    {Object.entries(log.parsed_rfq).filter(([, v]) => v != null && v !== '').map(([k, v]) => (
+                                      <p key={k}><span className="font-medium text-steel-700">{k}：</span>{rfqValueStr(v)}</p>
+                                    ))}
+                                  </div>
+                                </details>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-steel-500 text-xs whitespace-nowrap">
+                              {log.email_date ? new Date(log.email_date).toLocaleDateString('zh-TW') : '—'}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${STATUS_BADGE[log.status] ?? 'bg-steel-100 text-steel-500'}`}>
+                                {log.status}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3">
+                              {(log.attachments?.length ?? 0) > 0 ? (
+                                <button onClick={() => openAttachments(log)} className="text-xs text-amber-600 hover:text-amber-800 font-medium">
+                                  📎 {log.attachments!.length}
+                                </button>
+                              ) : <span className="text-steel-300 text-xs">—</span>}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-1.5">
+                                {canAct && (
+                                  <>
+                                    <button onClick={() => openConfirm(log)}
+                                      className="text-xs px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-500 text-white font-semibold transition-colors whitespace-nowrap">
+                                      建立 RFQ
+                                    </button>
+                                    <button onClick={() => handleIgnore(log.id)}
+                                      className="text-xs px-2 py-1 rounded-lg border border-steel-200 text-steel-500 hover:text-steel-700 hover:bg-steel-50 transition-colors whitespace-nowrap">
+                                      忽略
+                                    </button>
+                                  </>
+                                )}
+                                {isRFQ && log.rfq_id && (
+                                  <button onClick={() => router.push(`/rfq`)}
+                                    className="text-xs px-2.5 py-1 rounded-lg border border-green-200 text-green-700 hover:bg-green-50 transition-colors whitespace-nowrap">
+                                    查看 RFQ
+                                  </button>
+                                )}
+                                {log.status === '已忽略' && (
+                                  <span className="text-xs text-steel-300">—</span>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
                     </tbody>
                   </table>
                 </div>
 
                 {totalPages > 1 && (
                   <div className="flex items-center justify-center gap-1 pt-2">
-                    <button disabled={page === 1} onClick={() => setPage(1)} className="px-2 py-1 rounded text-xs bg-steel-100 text-steel-600 hover:bg-steel-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">«</button>
-                    <button disabled={page === 1} onClick={() => setPage(p => p - 1)} className="px-2 py-1 rounded text-xs bg-steel-100 text-steel-600 hover:bg-steel-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">‹</button>
+                    <button disabled={page === 1} onClick={() => setPage(1)} className="px-2 py-1 rounded text-xs bg-steel-100 text-steel-600 hover:bg-steel-200 disabled:opacity-40 disabled:cursor-not-allowed">«</button>
+                    <button disabled={page === 1} onClick={() => setPage(p => p - 1)} className="px-2 py-1 rounded text-xs bg-steel-100 text-steel-600 hover:bg-steel-200 disabled:opacity-40 disabled:cursor-not-allowed">‹</button>
                     {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
                       const start = Math.max(1, Math.min(page - 2, totalPages - 4))
                       const p = start + i
                       return p <= totalPages ? (
                         <button key={p} onClick={() => setPage(p)}
-                          className={`px-2 py-1 rounded text-xs transition-colors ${p === page ? 'bg-amber-400 text-white font-semibold' : 'bg-steel-100 text-steel-600 hover:bg-steel-200'}`}>{p}</button>
+                          className={`px-2 py-1 rounded text-xs ${p === page ? 'bg-amber-400 text-white font-semibold' : 'bg-steel-100 text-steel-600 hover:bg-steel-200'}`}>{p}</button>
                       ) : null
                     })}
-                    <button disabled={page === totalPages} onClick={() => setPage(p => p + 1)} className="px-2 py-1 rounded text-xs bg-steel-100 text-steel-600 hover:bg-steel-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">›</button>
-                    <button disabled={page === totalPages} onClick={() => setPage(totalPages)} className="px-2 py-1 rounded text-xs bg-steel-100 text-steel-600 hover:bg-steel-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">»</button>
+                    <button disabled={page === totalPages} onClick={() => setPage(p => p + 1)} className="px-2 py-1 rounded text-xs bg-steel-100 text-steel-600 hover:bg-steel-200 disabled:opacity-40 disabled:cursor-not-allowed">›</button>
+                    <button disabled={page === totalPages} onClick={() => setPage(totalPages)} className="px-2 py-1 rounded text-xs bg-steel-100 text-steel-600 hover:bg-steel-200 disabled:opacity-40 disabled:cursor-not-allowed">»</button>
                   </div>
                 )}
               </>
@@ -371,7 +402,7 @@ export default function SettingsPage() {
         )}
       </main>
 
-      {/* 附件 Modal */}
+      {/* ── 附件 Modal ── */}
       {attLog && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-4" onClick={() => setAttLog(null)}>
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6" onClick={e => e.stopPropagation()}>
@@ -403,6 +434,64 @@ export default function SettingsPage() {
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ── 建立 RFQ Modal ── */}
+      {confirmLog && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-4" onClick={() => setConfirmLog(null)}>
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-1">
+              <h2 className="font-bold text-steel-900">建立 RFQ</h2>
+              <button onClick={() => setConfirmLog(null)} className="text-steel-400 hover:text-steel-600 text-xl">✕</button>
+            </div>
+            <p className="text-steel-500 text-xs mb-5 truncate">{confirmLog.email_subject || '（無主旨）'}</p>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-steel-600 mb-1">產品名稱</label>
+                <input className="input-field w-full text-sm py-1.5" value={confirmFields.product_name ?? ''}
+                  onChange={e => setConfirmFields(f => ({ ...f, product_name: e.target.value }))} />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-steel-600 mb-1">材質</label>
+                  <input className="input-field w-full text-sm py-1.5" value={confirmFields.material ?? ''}
+                    onChange={e => setConfirmFields(f => ({ ...f, material: e.target.value }))} />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-steel-600 mb-1">數量</label>
+                  <input type="number" className="input-field w-full text-sm py-1.5" value={confirmFields.quantity ?? ''}
+                    onChange={e => setConfirmFields(f => ({ ...f, quantity: Number(e.target.value) || undefined }))} />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-steel-600 mb-1">加工製程</label>
+                <input className="input-field w-full text-sm py-1.5" value={confirmFields.processes ?? ''}
+                  onChange={e => setConfirmFields(f => ({ ...f, processes: e.target.value }))} />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-steel-600 mb-1">備註</label>
+                <textarea className="input-field w-full text-sm py-1.5 resize-none" rows={2} value={confirmFields.notes ?? ''}
+                  onChange={e => setConfirmFields(f => ({ ...f, notes: e.target.value }))} />
+              </div>
+            </div>
+
+            {confirmMsg && (
+              <p className={`mt-3 text-sm ${confirmMsg.startsWith('✅') ? 'text-green-600' : 'text-red-600'}`}>{confirmMsg}</p>
+            )}
+
+            <div className="flex justify-end gap-2 mt-5">
+              <button onClick={() => setConfirmLog(null)}
+                className="px-4 py-2 text-sm border border-steel-200 rounded-lg text-steel-600 hover:bg-steel-50 transition-colors">
+                取消
+              </button>
+              <button onClick={handleConfirm} disabled={confirming}
+                className="px-4 py-2 text-sm bg-amber-400 hover:bg-amber-500 text-white font-semibold rounded-lg transition-colors disabled:opacity-50">
+                {confirming ? '建立中…' : '確認建立 RFQ'}
+              </button>
+            </div>
           </div>
         </div>
       )}
