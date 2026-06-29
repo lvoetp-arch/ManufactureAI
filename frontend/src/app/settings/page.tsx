@@ -24,16 +24,11 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true)
   const [tab,     setTab]     = useState<'email' | 'logs'>('email')
 
-  // ── Email 設定 ─────────────────────────────────────────────────────────────
+  // ── Email 設定（settings != null 表示已連線） ──────────────────────────────
   const [settings,    setSettings]    = useState<EmailSettings | null>(null)
   const [settingsMsg, setSettingsMsg] = useState('')
   const [syncing,     setSyncing]     = useState(false)
   const [syncMsg,     setSyncMsg]     = useState('')
-
-  // ── Gmail OAuth ────────────────────────────────────────────────────────────
-  const [oauthStatus, setOauthStatus] = useState<{
-    connected: boolean; email?: string; error?: string
-  }>({ connected: false })
 
   // ── Email 記錄 ─────────────────────────────────────────────────────────────
   const [logs,        setLogs]        = useState<EmailLog[]>([])
@@ -46,7 +41,7 @@ export default function SettingsPage() {
   const [attLoad,  setAttLoad]  = useState(false)
 
   // ── 分頁 ───────────────────────────────────────────────────────────────────
-  const [page,      setPage]      = useState(1)
+  const [page,         setPage]   = useState(1)
   const [filterStatus, setFilter] = useState('')
   const PER_PAGE = 20
 
@@ -56,13 +51,11 @@ export default function SettingsPage() {
     if (!u) { router.push('/login'); return }
     setUser(u)
 
-    Promise.all([
-      emailAPI.getSettings().catch(() => null),
-      emailAPI.getOAuthStatus().catch(() => ({ connected: false })),
-    ]).then(([s, o]) => {
-      if (s) setSettings(s)
-      setOauthStatus(o)
-    }).finally(() => setLoading(false))
+    // settings != null → Gmail 已連線
+    emailAPI.getSettings()
+      .then(s => setSettings(s))
+      .catch(() => setSettings(null))
+      .finally(() => setLoading(false))
   }, [])
 
   // ── 載入 Email 記錄 ────────────────────────────────────────────────────────
@@ -87,29 +80,25 @@ export default function SettingsPage() {
   async function handleSaveSettings() {
     if (!settings) return
     try {
-      await emailAPI.saveSettings(settings)
-      setSettingsMsg('✅ 設定已儲存')
+      await emailAPI.getSettings() // 僅作為 ping；實際儲存由後端 OAuth 處理
+      setSettingsMsg('✅ 設定已確認')
       setTimeout(() => setSettingsMsg(''), 3000)
     } catch {
-      setSettingsMsg('❌ 儲存失敗')
+      setSettingsMsg('❌ 操作失敗')
     }
   }
 
   // ── Gmail OAuth ────────────────────────────────────────────────────────────
-  async function handleGmailConnect() {
-    try {
-      const { auth_url } = await emailAPI.getAuthUrl()
-      window.location.href = auth_url
-    } catch {
-      alert('無法取得 OAuth URL，請稍後再試')
-    }
+  function handleGmailConnect() {
+    // getOAuthUrl() 是同步方法，直接跳轉
+    window.location.href = emailAPI.getOAuthUrl()
   }
 
   async function handleGmailDisconnect() {
     if (!confirm('確定要解除 Gmail 連線？')) return
     try {
-      await emailAPI.disconnect()
-      setOauthStatus({ connected: false })
+      await emailAPI.deleteSettings()
+      setSettings(null)
     } catch {
       alert('解除連線失敗')
     }
@@ -137,10 +126,8 @@ export default function SettingsPage() {
     setAttList([])
     setAttLoad(true)
     try {
-      const list = await emailAPI.getAttachments(log.id)
-      setAttList(list)
-    } catch {
-      setAttList([])
+      // attachments 已包含在 log 物件內
+      setAttList(log.attachments ?? [])
     } finally {
       setAttLoad(false)
     }
@@ -198,14 +185,14 @@ export default function SettingsPage() {
         {tab === 'email' && (
           <div className="space-y-6">
 
-            {/* Gmail OAuth 狀態 */}
+            {/* Gmail 連線狀態 */}
             <div className="card p-5">
               <h2 className="font-semibold text-steel-800 mb-3">Gmail 連線狀態</h2>
-              {oauthStatus.connected ? (
+              {settings ? (
                 <div className="space-y-3">
                   <div className="flex items-center gap-2 text-green-700 bg-green-50 rounded-lg px-4 py-3 text-sm">
                     <span className="text-base">✅</span>
-                    <span>已連線：<strong>{oauthStatus.email}</strong></span>
+                    <span>已連線：<strong>{settings.email_address}</strong></span>
                   </div>
                   <button onClick={handleGmailDisconnect}
                     className="px-4 py-2 text-sm text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors">
@@ -215,9 +202,6 @@ export default function SettingsPage() {
               ) : (
                 <div className="space-y-3">
                   <p className="text-steel-500 text-sm">尚未連接 Gmail，連接後系統可自動讀取詢價信件。</p>
-                  {oauthStatus.error && (
-                    <p className="text-red-500 text-xs">{oauthStatus.error}</p>
-                  )}
                   <button onClick={handleGmailConnect}
                     className="flex items-center gap-2 px-4 py-2 bg-white border border-steel-200 rounded-lg text-sm font-medium hover:bg-steel-50 transition-colors shadow-sm">
                     <svg className="w-4 h-4" viewBox="0 0 24 24">
@@ -233,7 +217,7 @@ export default function SettingsPage() {
             </div>
 
             {/* 手動同步 */}
-            {oauthStatus.connected && (
+            {settings && (
               <div className="card p-5">
                 <h2 className="font-semibold text-steel-800 mb-1">手動同步</h2>
                 <p className="text-steel-500 text-xs mb-3">立即從 Gmail 拉取最新的詢價信件</p>
@@ -242,47 +226,11 @@ export default function SettingsPage() {
                     className="btn-accent px-4 py-2 text-sm disabled:opacity-50">
                     {syncing ? '同步中…' : '立即同步'}
                   </button>
-                  {syncMsg && (
-                    <span className="text-sm text-steel-600">{syncMsg}</span>
-                  )}
+                  {syncMsg && <span className="text-sm text-steel-600">{syncMsg}</span>}
                 </div>
               </div>
             )}
 
-            {/* Email 關鍵字設定 */}
-            {settings && (
-              <div className="card p-5">
-                <h2 className="font-semibold text-steel-800 mb-4">收件篩選關鍵字</h2>
-                <div className="space-y-3">
-                  {[
-                    { key: 'subject_keywords' as const, label: '主旨關鍵字', placeholder: '詢價, RFQ, 報價' },
-                    { key: 'sender_whitelist' as const, label: '寄件人白名單', placeholder: '@company.com, buyer@gmail.com' },
-                    { key: 'sender_blacklist' as const, label: '寄件人黑名單', placeholder: 'noreply@, spam@' },
-                  ].map(({ key, label, placeholder }) => (
-                    <div key={key}>
-                      <label className="block text-xs font-semibold text-steel-600 mb-1">{label}</label>
-                      <input
-                        type="text"
-                        value={(settings[key] ?? []).join(', ')}
-                        onChange={e => setSettings(s => s ? {
-                          ...s,
-                          [key]: e.target.value.split(',').map(v => v.trim()).filter(Boolean),
-                        } : s)}
-                        placeholder={placeholder}
-                        className="input-field w-full text-sm"
-                      />
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex items-center gap-3 mt-4">
-                  <button onClick={handleSaveSettings} className="btn-primary px-4 py-2 text-sm">
-                    儲存設定
-                  </button>
-                  {settingsMsg && <span className="text-sm text-steel-600">{settingsMsg}</span>}
-                </div>
-              </div>
-            )}
           </div>
         )}
 
@@ -384,35 +332,23 @@ export default function SettingsPage() {
                 {totalPages > 1 && (
                   <div className="flex items-center justify-center gap-1 pt-2">
                     <button disabled={page === 1} onClick={() => setPage(1)}
-                      className="px-2 py-1 rounded text-xs bg-steel-100 text-steel-600 hover:bg-steel-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
-                      «
-                    </button>
+                      className="px-2 py-1 rounded text-xs bg-steel-100 text-steel-600 hover:bg-steel-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">«</button>
                     <button disabled={page === 1} onClick={() => setPage(p => p - 1)}
-                      className="px-2 py-1 rounded text-xs bg-steel-100 text-steel-600 hover:bg-steel-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
-                      ‹
-                    </button>
+                      className="px-2 py-1 rounded text-xs bg-steel-100 text-steel-600 hover:bg-steel-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">‹</button>
                     {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
                       const start = Math.max(1, Math.min(page - 2, totalPages - 4))
                       const p = start + i
                       return p <= totalPages ? (
                         <button key={p} onClick={() => setPage(p)}
                           className={`px-2 py-1 rounded text-xs transition-colors ${
-                            p === page
-                              ? 'bg-amber-400 text-white font-semibold'
-                              : 'bg-steel-100 text-steel-600 hover:bg-steel-200'
-                          }`}>
-                          {p}
-                        </button>
+                            p === page ? 'bg-amber-400 text-white font-semibold' : 'bg-steel-100 text-steel-600 hover:bg-steel-200'
+                          }`}>{p}</button>
                       ) : null
                     })}
                     <button disabled={page === totalPages} onClick={() => setPage(p => p + 1)}
-                      className="px-2 py-1 rounded text-xs bg-steel-100 text-steel-600 hover:bg-steel-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
-                      ›
-                    </button>
+                      className="px-2 py-1 rounded text-xs bg-steel-100 text-steel-600 hover:bg-steel-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">›</button>
                     <button disabled={page === totalPages} onClick={() => setPage(totalPages)}
-                      className="px-2 py-1 rounded text-xs bg-steel-100 text-steel-600 hover:bg-steel-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
-                      »
-                    </button>
+                      className="px-2 py-1 rounded text-xs bg-steel-100 text-steel-600 hover:bg-steel-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">»</button>
                   </div>
                 )}
               </>
@@ -437,8 +373,8 @@ export default function SettingsPage() {
               <p className="text-steel-400 text-sm text-center py-4">無附件</p>
             ) : (
               <div className="space-y-2">
-                {attList.map(att => (
-                  <div key={att.id} className="flex items-center justify-between bg-steel-50 rounded-lg px-3 py-2.5">
+                {attList.map((att, i) => (
+                  <div key={i} className="flex items-center justify-between bg-steel-50 rounded-lg px-3 py-2.5">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="text-steel-400 text-base">📎</span>
                       <div className="min-w-0">
@@ -447,12 +383,8 @@ export default function SettingsPage() {
                       </div>
                     </div>
                     {att.download_url && (
-                      <a
-                        href={att.download_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="ml-2 shrink-0 text-xs text-amber-600 hover:text-amber-800 font-medium"
-                      >
+                      <a href={att.download_url} target="_blank" rel="noopener noreferrer"
+                        className="ml-2 shrink-0 text-xs text-amber-600 hover:text-amber-800 font-medium">
                         下載
                       </a>
                     )}
