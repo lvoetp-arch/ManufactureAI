@@ -8,7 +8,7 @@ email.py — Gmail OAuth 綁定 + 信件收取 + AI 清洗 → RFQ 草稿
   DELETE /api/email/settings           → 解除綁定
   POST /api/email/sync                 → 手動觸發收信（最新 20 封）
   GET  /api/email/logs                 → 查看信件處理記錄
-  POST /api/email/logs/{log_id}/confirm → 人工確認建立正式 RFQ + 詢價單 + 報價草稿
+  POST /api/email/logs/{log_id}/confirm → 人工確認建立正式 RFQ，回傳跳轉參數
   POST /api/email/logs/{log_id}/ignore  → 忽略此封信件
   GET  /api/email/logs/{log_id}/attachments → 取得附件列表（含重新產生 signed URL）
 """
@@ -102,7 +102,6 @@ async def gmail_oauth_callback(code: str, state: str):
         )
 
     token_data = resp.json()
-    print(f"[Gmail OAuth] token exchange success, keys: {list(token_data.keys())}")
     access_token = token_data.get("access_token")
     refresh_token = token_data.get("refresh_token")
     expires_in = token_data.get("expires_in", 3600)
@@ -418,19 +417,20 @@ async def get_email_attachments(
     return {"attachments": result.data[0].get("attachments") or []}
 
 
-# ─── 人工確認建立 RFQ + 詢價單 + 報價草稿 ────────────────────────────────────
+# ─── 人工確認建立 RFQ ─────────────────────────────────────────────────────────
 
-@router.post("/api/email/logs/{log_id}/confirm", response_model=MessageResponse)
+@router.post("/api/email/logs/{log_id}/confirm")
 async def confirm_email_rfq(
     log_id: str,
     payload: RFQConfirm,
     current_user: dict = Depends(get_current_user),
 ):
     """
-    Session 20 更新：確認 RFQ 時同時建立：
-    1. rfq_inbox 正式 RFQ
-    2. inquiry_orders 詢價單（status=已送出）
-    3. quotes 報價草稿（locked=True，等詢價單簽回才解鎖）
+    確認建立正式 RFQ，回傳跳轉至 AI 估價頁所需的完整參數：
+    - rfq_id: 正式 RFQ ID
+    - email_log_id: 供後端在估價時自動帶入附件
+    - parsed: 解析出的品名/材質/數量/尺寸/製程等
+    - has_attachments: 是否有附件
     """
     log_result = (
         supabase.table("email_logs")
@@ -455,7 +455,7 @@ async def confirm_email_rfq(
             drawing_url = att["url"]
             break
 
-    # 1. 建立正式 RFQ
+    # 建立正式 RFQ
     rfq_data = {
         "user_id":      current_user["id"],
         "product_name": payload.product_name or parsed.get("product_name") or log["email_subject"],
@@ -473,42 +473,29 @@ async def confirm_email_rfq(
 
     rfq_id = rfq_result.data[0]["id"]
 
-    # 2. 建立詢價單（inquiry_order）
-    inquiry_data = {
-        "user_id":  current_user["id"],
-        "rfq_id":   rfq_id,
-        "status":   "已送出",
-        "sent_at":  datetime.now(timezone.utc).isoformat(),
-    }
-    inquiry_result = supabase.table("inquiry_orders").insert(inquiry_data).execute()
-    inquiry_id = inquiry_result.data[0]["id"] if inquiry_result.data else None
-
-    # 3. 建立報價草稿（locked=True，關聯詢價單）
-    quote_data = {
-        "user_id":          current_user["id"],
-        "rfq_id":           rfq_id,
-        "locked":           True,
-        "inquiry_order_id": inquiry_id,
-        "unit_price":       0,
-        "total_price":      0,
-        "ai_output":        json.dumps({"note": "等待詢價單工廠簽回後解鎖"}, ensure_ascii=False),
-    }
-    quote_result = supabase.table("quotes").insert(quote_data).execute()
-    quote_id = quote_result.data[0]["id"] if quote_result.data else None
-
-    # 4. 回寫 inquiry_orders.quote_id，讓簽回時能找到報價單
-    if inquiry_id and quote_id:
-        supabase.table("inquiry_orders").update({"quote_id": quote_id}).eq("id", inquiry_id).execute()
-
-    # 5. 更新 email_log
+    # 更新 email_log 狀態
     supabase.table("email_logs").update({
         "status": "已建RFQ",
         "rfq_id": rfq_id,
     }).eq("id", log_id).execute()
 
-    return MessageResponse(
-        message=f"已建立 RFQ（{rfq_id[:8]}），詢價單（{(inquiry_id or '')[:8]}），報價草稿已鎖定等待工廠簽回"
-    )
+    # 回傳前端跳轉所需的完整參數
+    return {
+        "message": f"RFQ 已建立，請進行 AI 估價",
+        "rfq_id": rfq_id,
+        "email_log_id": log_id,
+        "has_attachments": len(attachments) > 0,
+        "parsed": {
+            "product_name": payload.product_name or parsed.get("product_name") or log["email_subject"],
+            "material":     payload.material or parsed.get("material", ""),
+            "quantity":     payload.quantity or parsed.get("quantity"),
+            "processes":    payload.processes or parsed.get("processes", ""),
+            "length_mm":    parsed.get("length_mm"),
+            "width_mm":     parsed.get("width_mm"),
+            "height_mm":    parsed.get("height_mm"),
+            "surface_finish": parsed.get("surface_finish", ""),
+        }
+    }
 
 
 @router.post("/api/email/logs/{log_id}/ignore", response_model=MessageResponse)

@@ -111,14 +111,34 @@ export default function SettingsPage() {
     setConfirmLog(log)
   }
 
+  // confirm → 建立 RFQ → 跳 /quote 帶入所有參數
   async function handleConfirm() {
     if (!confirmLog) return
     setConfirming(true); setConfirmMsg('')
     try {
-      await emailAPI.confirmLog(confirmLog.id, confirmFields)
-      setConfirmMsg('✅ RFQ 已建立')
+      const res = await emailAPI.confirmLog(confirmLog.id, confirmFields)
+      setConfirmMsg('✅ RFQ 已建立，即將跳轉估價…')
+
+      // 組 /quote URL 參數
+      const p = res.parsed
+      const params = new URLSearchParams()
+      params.set('email_log_id', res.email_log_id)
+      params.set('rfq_id',       res.rfq_id)
+      if (p.product_name)  params.set('product_name', p.product_name)
+      if (p.material)      params.set('material',     p.material)
+      if (p.quantity)      params.set('quantity',     String(p.quantity))
+      if (p.processes)     params.set('processes',    p.processes)
+      if (p.length_mm)     params.set('length_mm',    String(p.length_mm))
+      if (p.width_mm)      params.set('width_mm',     String(p.width_mm))
+      if (p.height_mm)     params.set('height_mm',    String(p.height_mm))
+      if (p.surface_finish) params.set('surface_finish', p.surface_finish)
+      params.set('has_attachments', String(res.has_attachments))
+
       await loadLogs()
-      setTimeout(() => setConfirmLog(null), 1200)
+      setTimeout(() => {
+        setConfirmLog(null)
+        router.push(`/quote?${params.toString()}`)
+      }, 800)
     } catch (e: unknown) {
       setConfirmMsg(`❌ ${(e as { detail?: string })?.detail || '建立失敗'}`)
     } finally { setConfirming(false) }
@@ -434,13 +454,16 @@ export default function SettingsPage() {
 
       {/* 建立 RFQ Modal */}
       {confirmLog && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-4" onClick={() => setConfirmLog(null)}>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-4" onClick={() => !confirming && setConfirmLog(null)}>
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-1">
-              <h2 className="font-bold text-steel-900">建立 RFQ</h2>
-              <button onClick={() => setConfirmLog(null)} className="text-steel-400 hover:text-steel-600 text-xl">✕</button>
+              <h2 className="font-bold text-steel-900">建立 RFQ 並進行 AI 估價</h2>
+              <button onClick={() => setConfirmLog(null)} disabled={confirming} className="text-steel-400 hover:text-steel-600 text-xl disabled:opacity-30">✕</button>
             </div>
-            <p className="text-steel-500 text-xs mb-5 truncate">{confirmLog.email_subject || '（無主旨）'}</p>
+            <p className="text-steel-500 text-xs mb-1 truncate">{confirmLog.email_subject || '（無主旨）'}</p>
+            {(confirmLog.attachments?.length ?? 0) > 0 && (
+              <p className="text-green-600 text-xs mb-4">✅ 已有 {confirmLog.attachments!.length} 個附件，AI 估價時將自動帶入</p>
+            )}
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-steel-600 mb-1">產品名稱</label>
@@ -449,7 +472,7 @@ export default function SettingsPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-steel-600 mb-1">材質</label>
+                  <label className="block text-xs font-medium text-steel-600 mb-1">材質（參考）</label>
                   <input className="input-field w-full text-sm py-1.5" value={confirmFields.material ?? ''}
                     onChange={e => setConfirmFields(f => ({ ...f, material: e.target.value }))} />
                 </div>
@@ -460,7 +483,7 @@ export default function SettingsPage() {
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-steel-600 mb-1">加工製程</label>
+                <label className="block text-xs font-medium text-steel-600 mb-1">加工製程（參考）</label>
                 <input className="input-field w-full text-sm py-1.5" value={confirmFields.processes ?? ''}
                   onChange={e => setConfirmFields(f => ({ ...f, processes: e.target.value }))} />
               </div>
@@ -474,13 +497,13 @@ export default function SettingsPage() {
               <p className={`mt-3 text-sm ${confirmMsg.startsWith('✅') ? 'text-green-600' : 'text-red-600'}`}>{confirmMsg}</p>
             )}
             <div className="flex justify-end gap-2 mt-5">
-              <button onClick={() => setConfirmLog(null)}
-                className="px-4 py-2 text-sm border border-steel-200 rounded-lg text-steel-600 hover:bg-steel-50 transition-colors">
+              <button onClick={() => setConfirmLog(null)} disabled={confirming}
+                className="px-4 py-2 text-sm border border-steel-200 rounded-lg text-steel-600 hover:bg-steel-50 transition-colors disabled:opacity-30">
                 取消
               </button>
               <button onClick={handleConfirm} disabled={confirming}
                 className="px-4 py-2 text-sm bg-amber-400 hover:bg-amber-500 text-white font-semibold rounded-lg transition-colors disabled:opacity-50">
-                {confirming ? '建立中…' : '確認建立 RFQ'}
+                {confirming ? '建立中…' : '確認 → 前往 AI 估價'}
               </button>
             </div>
           </div>

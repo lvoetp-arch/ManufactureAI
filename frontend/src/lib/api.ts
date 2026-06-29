@@ -90,7 +90,6 @@ async function apiFetch<T>(
     let raw: unknown
     try { raw = await res.json() } catch { raw = null }
 
-    // normalize detail to always string
     const rawDetail = (raw as Record<string, unknown>)?.detail
     const detail = typeof rawDetail === 'string'
       ? rawDetail
@@ -150,7 +149,6 @@ export const optionsAPI = {
 
 // ─── Quote endpoint ───────────────────────────────────────────────────────────
 
-/** 402 Quota exceeded — thrown by quoteAPI.generate only */
 export interface QuotaExceededError {
   isQuotaExceeded: true
   used: number
@@ -434,6 +432,24 @@ export const financeAPI = {
 
 // ─── Email endpoints ──────────────────────────────────────────────────────────
 
+// confirm 後端回傳的完整結構
+export interface ConfirmLogResponse {
+  message: string
+  rfq_id: string
+  email_log_id: string
+  has_attachments: boolean
+  parsed: {
+    product_name?: string
+    material?: string
+    quantity?: number
+    processes?: string
+    length_mm?: number
+    width_mm?: number
+    height_mm?: number
+    surface_finish?: string
+  }
+}
+
 export const emailAPI = {
   async getSettings(): Promise<EmailSettings | null> {
     try {
@@ -465,8 +481,8 @@ export const emailAPI = {
     return apiFetch<EmailLog[]>('/api/email/logs', {}, true)
   },
 
-  async confirmLog(logId: string, data: RFQConfirm): Promise<{ message: string }> {
-    return apiFetch(`/api/email/logs/${logId}/confirm`, {
+  async confirmLog(logId: string, data: RFQConfirm): Promise<ConfirmLogResponse> {
+    return apiFetch<ConfirmLogResponse>(`/api/email/logs/${logId}/confirm`, {
       method: 'POST',
       body: JSON.stringify(data),
     }, true)
@@ -477,7 +493,7 @@ export const emailAPI = {
   },
 }
 
-// ─── Stripe endpoints（保留，未來英文版用）───────────────────────────────────
+// ─── Stripe endpoints ─────────────────────────────────────────────────────────
 
 export const stripeAPI = {
   async createCheckout(): Promise<{ url: string; session_id: string }> {
@@ -517,7 +533,7 @@ export const newebpayAPI = {
   },
 }
 
-// ─── Inquiry endpoints（詢價單）───────────────────────────────────────────────
+// ─── Inquiry endpoints ────────────────────────────────────────────────────────
 
 export const inquiryAPI = {
   async list(): Promise<InquiryOrder[]> {
@@ -555,7 +571,7 @@ export const inquiryAPI = {
   },
 }
 
-// ─── Quotes endpoints（報價單記錄）────────────────────────────────────────────
+// ─── Quotes endpoints ─────────────────────────────────────────────────────────
 
 export const quotesAPI = {
   async get(id: string): Promise<QuoteRecord> {
