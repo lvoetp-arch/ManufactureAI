@@ -379,11 +379,11 @@ export default function SettingsPage() {
                       <span className="text-steel-400 text-base">📎</span>
                       <div className="min-w-0">
                         <p className="text-steel-800 text-sm font-medium truncate">{att.filename}</p>
-                        <p className="text-steel-400 text-xs">{att.mime_type}</p>
+                        <p className="text-steel-400 text-xs">{att.type}</p>
                       </div>
                     </div>
-                    {att.download_url && (
-                      <a href={att.download_url} target="_blank" rel="noopener noreferrer"
+                    {att.url && (
+                      <a href={att.url} target="_blank" rel="noopener noreferrer"
                         className="ml-2 shrink-0 text-xs text-amber-600 hover:text-amber-800 font-medium">
                         下載
                       </a>
