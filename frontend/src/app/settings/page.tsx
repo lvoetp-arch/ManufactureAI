@@ -15,10 +15,9 @@ const STATUS_BADGE: Record<string, string> = {
   '錯誤':    'bg-red-100 text-red-700',
 }
 
-const PROCESSED_STATUSES   = ['已確認', '已建RFQ', '已忽略']
-const UNPROCESSED_STATUSES = ['收到', '已清洗']
+const CAN_ACT_STATUSES = ['收到', '已清洗']
+const IS_RFQ_STATUSES  = ['已建RFQ', '已確認']
 
-// parsed_rfq 值可能是 object，統一轉成字串顯示
 function rfqValueStr(v: unknown): string {
   if (v === null || v === undefined) return ''
   if (typeof v === 'object') return JSON.stringify(v)
@@ -44,7 +43,6 @@ export default function SettingsPage() {
   const [attList, setAttList] = useState<EmailAttachment[]>([])
   const [attLoad, setAttLoad] = useState(false)
 
-  // 確認建立 RFQ 的 modal
   const [confirmLog,    setConfirmLog]    = useState<EmailLog | null>(null)
   const [confirmFields, setConfirmFields] = useState<RFQConfirm>({})
   const [confirming,    setConfirming]    = useState(false)
@@ -100,7 +98,6 @@ export default function SettingsPage() {
     finally { setAttLoad(false) }
   }
 
-  // 開啟建立 RFQ modal，預填 parsed_rfq 欄位
   function openConfirm(log: EmailLog) {
     const p = log.parsed_rfq ?? {}
     setConfirmFields({
@@ -142,8 +139,8 @@ export default function SettingsPage() {
   const filtered = useMemo(() => {
     let r = [...logs]
     if (filterStatus) r = r.filter(l => l.status === filterStatus)
-    if (filterProcess === 'processed')   r = r.filter(l => PROCESSED_STATUSES.includes(l.status))
-    if (filterProcess === 'unprocessed') r = r.filter(l => UNPROCESSED_STATUSES.includes(l.status))
+    if (filterProcess === 'processed')   r = r.filter(l => IS_RFQ_STATUSES.includes(l.status) || l.status === '已忽略')
+    if (filterProcess === 'unprocessed') r = r.filter(l => CAN_ACT_STATUSES.includes(l.status))
     if (searchSender.trim())  { const q = searchSender.trim().toLowerCase();  r = r.filter(l => l.email_from?.toLowerCase().includes(q)) }
     if (searchSubject.trim()) { const q = searchSubject.trim().toLowerCase(); r = r.filter(l => l.email_subject?.toLowerCase().includes(q)) }
     r.sort((a, b) => {
@@ -170,13 +167,11 @@ export default function SettingsPage() {
     <AppShell>
       <main className="w-full px-6 py-8">
 
-        {/* 頁首 */}
         <div className="mb-8">
           <h1 className="text-2xl font-bold" style={{ color: 'var(--text-main)' }}>帳號設定</h1>
           <p className="text-sm mt-1" style={{ color: 'var(--text-sub)' }}>{user?.full_name}・{user?.email}</p>
         </div>
 
-        {/* Tab */}
         <div className="flex border-b border-steel-200 mb-6">
           {([
             { key: 'email', label: '📧 Email 收件設定' },
@@ -265,7 +260,7 @@ export default function SettingsPage() {
                 onChange={e => { setFilterStatus(e.target.value); setFilterProcess(''); setPage(1) }}
                 className="input-field text-sm py-1.5 w-28">
                 <option value="">全部狀態</option>
-                {['收到','已清洗','已確認','已建RFQ','已忽略','錯誤'].map(s => (
+                {['收到','已清洗','已建RFQ','已忽略','錯誤'].map(s => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>
@@ -314,14 +309,13 @@ export default function SettingsPage() {
                     </thead>
                     <tbody className="divide-y divide-steel-50">
                       {pageLogs.map(log => {
-                        const canAct = log.status === '收到' || log.status === '已清洗'
-                        const isRFQ  = log.status === '已建RFQ' || log.status === '已確認'
+                        const canAct = CAN_ACT_STATUSES.includes(log.status)
+                        const isRFQ  = IS_RFQ_STATUSES.includes(log.status)
                         return (
                           <tr key={log.id} className="hover:bg-amber-50 transition-colors">
                             <td className="px-4 py-3 text-steel-600 text-xs max-w-[160px] truncate" title={log.email_from}>{log.email_from}</td>
                             <td className="px-4 py-3 text-steel-800 max-w-[260px]">
                               <div className="truncate" title={log.email_subject}>{log.email_subject || '（無主旨）'}</div>
-                              {/* AI 解析 inline 展開 */}
                               {log.parsed_rfq && (
                                 <details className="mt-0.5">
                                   <summary className="text-xs text-steel-400 hover:text-steel-600 cursor-pointer select-none">▶ AI 解析</summary>
@@ -363,7 +357,7 @@ export default function SettingsPage() {
                                   </>
                                 )}
                                 {isRFQ && log.rfq_id && (
-                                  <button onClick={() => router.push(`/rfq`)}
+                                  <button onClick={() => router.push('/rfq')}
                                     className="text-xs px-2.5 py-1 rounded-lg border border-green-200 text-green-700 hover:bg-green-50 transition-colors whitespace-nowrap">
                                     查看 RFQ
                                   </button>
@@ -402,7 +396,7 @@ export default function SettingsPage() {
         )}
       </main>
 
-      {/* ── 附件 Modal ── */}
+      {/* 附件 Modal */}
       {attLog && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-4" onClick={() => setAttLog(null)}>
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6" onClick={e => e.stopPropagation()}>
@@ -438,7 +432,7 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* ── 建立 RFQ Modal ── */}
+      {/* 建立 RFQ Modal */}
       {confirmLog && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-4" onClick={() => setConfirmLog(null)}>
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6" onClick={e => e.stopPropagation()}>
@@ -447,7 +441,6 @@ export default function SettingsPage() {
               <button onClick={() => setConfirmLog(null)} className="text-steel-400 hover:text-steel-600 text-xl">✕</button>
             </div>
             <p className="text-steel-500 text-xs mb-5 truncate">{confirmLog.email_subject || '（無主旨）'}</p>
-
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-steel-600 mb-1">產品名稱</label>
@@ -477,11 +470,9 @@ export default function SettingsPage() {
                   onChange={e => setConfirmFields(f => ({ ...f, notes: e.target.value }))} />
               </div>
             </div>
-
             {confirmMsg && (
               <p className={`mt-3 text-sm ${confirmMsg.startsWith('✅') ? 'text-green-600' : 'text-red-600'}`}>{confirmMsg}</p>
             )}
-
             <div className="flex justify-end gap-2 mt-5">
               <button onClick={() => setConfirmLog(null)}
                 className="px-4 py-2 text-sm border border-steel-200 rounded-lg text-steel-600 hover:bg-steel-50 transition-colors">
